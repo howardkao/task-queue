@@ -437,30 +437,46 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     return { current, next };
   }, [dateKeys, todayKey, eventsPerDay, nowTick]);
 
-  // Open the day grid an hour before now; all columns share one scroll position.
+  // Height of the fixed controls block; date headers stick just below it.
+  const stickyTopRef = useRef<HTMLDivElement | null>(null);
+  const [stickyTopPx, setStickyTopPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = stickyTopRef.current;
+    if (!el) return;
+    const report = () => setStickyTopPx(el.offsetHeight);
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Open the day grid an hour before now, once per session (and when the visible
+  // hour range changes). Changing days keeps the scroll position; all columns share it.
   const calendarScrollRef = useRef<HTMLDivElement | null>(null);
   const autoScrolledRangeRef = useRef<string | null>(null);
-  const autoScrollRangeKey = `${dateKeys[0]}|${dateKeys.length}|${wakeUpHour}|${bedTimeHour}`;
-  const hasNowBar = nowBar !== null;
+  const autoScrollRangeKey = `${wakeUpHour}|${bedTimeHour}`;
   useEffect(() => {
     if (autoScrolledRangeRef.current === autoScrollRangeKey) return;
     const frame = requestAnimationFrame(() => {
       const container = calendarScrollRef.current;
       const grid = dayGridElementsRef.current.get(dateKeys[0]);
-      if (!container || !grid) return;
+      const column = grid?.parentElement;
+      if (!container || !grid || !column) return;
       autoScrolledRangeRef.current = autoScrollRangeKey;
       const n = new Date();
       const anchor = Math.min(
         Math.max(n.getHours() + n.getMinutes() / 60 - AUTO_SCROLL_HOURS_BEFORE_NOW, wakeUpHour),
         bedTimeHour,
       );
-      const gridTop = grid.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
-      // Keep the target hour below the sticky bar and date headers.
-      const stickyPx = (hasNowBar ? NOW_BAR_HEIGHT_PX + NOW_BAR_GAP_PX : 0) + 36;
+      const containerTop = container.getBoundingClientRect().top;
+      const gridTop = grid.getBoundingClientRect().top - containerTop + container.scrollTop;
+      // The date header + all-day row sit above the grid and stick under the controls.
+      const headerBlockPx = grid.getBoundingClientRect().top - column.getBoundingClientRect().top;
+      const stickyPx = (stickyTopRef.current?.offsetHeight ?? 0) + headerBlockPx;
       container.scrollTop = Math.max(0, gridTop + (anchor - wakeUpHour) * PX_PER_HOUR - stickyPx);
     });
     return () => cancelAnimationFrame(frame);
-  }, [autoScrollRangeKey, dateKeys, wakeUpHour, bedTimeHour, hasNowBar]);
+  }, [autoScrollRangeKey, dateKeys, wakeUpHour, bedTimeHour]);
 
   const maxAllDayCount = useMemo(() => {
     return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay).length), 0);
@@ -954,6 +970,8 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
         <div
           ref={calendarScrollRef}
           style={{
+            // Day changes resize the all-day row; don't let the browser nudge the scroll position.
+            overflowAnchor: 'none',
             flex: 1,
             minWidth: 0,
             minHeight: 0,
@@ -970,55 +988,18 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               minWidth: 'min-content',
             }}
           >
-          {nowBar && (() => {
-            const zone = nowBar.current ?? nowBar.next!;
-            const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
-            return (
-              <div
-                aria-live="polite"
-                style={{
-                  position: 'sticky',
-                  top: 0,
-                  zIndex: 70,
-                  height: `${NOW_BAR_HEIGHT_PX}px`,
-                  marginBottom: `${NOW_BAR_GAP_PX}px`,
-                  boxSizing: 'border-box',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '0 10px',
-                  borderRadius: '8px',
-                  background: nowBar.current ? hsl(p.bg) : '#FFFFFF',
-                  border: `1px solid ${hslAlpha(p.border, 0.18)}`,
-                  color: hsl(p.border),
-                  fontSize: '13px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                }}
-              >
-                {nowBar.current ? (
-                  <>
-                    <span style={{ fontWeight: 700 }}>Now</span>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {nowBar.current.title} until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
-                    </span>
-                    {nowBar.next && (
-                      <span style={{ marginLeft: 'auto', fontSize: '12px', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        next: {nowBar.next.title}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <span style={{ fontWeight: 700 }}>Next</span>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {zone.title} at {formatHourMinute(zone.startHour)}
-                    </span>
-                  </>
-                )}
-              </div>
-            );
-          })()}
+          {/* Controls and the Now bar stay fixed; the day grids scroll beneath them. */}
+          <div
+            ref={stickyTopRef}
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 70,
+              background: '#FBFAF9',
+              margin: '-12px -12px 0',
+              padding: '12px 12px 0',
+            }}
+          >
           {isMobile && (
             <div style={{ marginBottom: '10px', display: 'grid', gap: '8px' }}>
               <input
@@ -1130,6 +1111,54 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
             )}
           </div>
 
+          {nowBar && (() => {
+            const zone = nowBar.current ?? nowBar.next!;
+            const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
+            return (
+              <div
+                aria-live="polite"
+                style={{
+                  height: `${NOW_BAR_HEIGHT_PX}px`,
+                  marginBottom: `${NOW_BAR_GAP_PX}px`,
+                  boxSizing: 'border-box',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
+                  background: nowBar.current ? hsl(p.bg) : '#FFFFFF',
+                  border: `1px solid ${hslAlpha(p.border, 0.18)}`,
+                  color: hsl(p.border),
+                  fontSize: '13px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                }}
+              >
+                {nowBar.current ? (
+                  <>
+                    <span style={{ fontWeight: 700 }}>Now</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {nowBar.current.title} until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
+                    </span>
+                    {nowBar.next && (
+                      <span style={{ marginLeft: 'auto', fontSize: '12px', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        next: {nowBar.next.title}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span style={{ fontWeight: 700 }}>Next</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {zone.title} at {formatHourMinute(zone.startHour)}
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+          </div>
+
           <div style={{ display: 'flex', gap: '0px' }}>
             {visibleDates.map((date, i) => (
               <DayCalendar
@@ -1144,7 +1173,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                 startHour={wakeUpHour}
                 endHour={bedTimeHour}
                 compact
-                stickyHeaderTop={nowBar ? NOW_BAR_HEIGHT_PX + NOW_BAR_GAP_PX : 0}
+                stickyHeaderTop={stickyTopPx}
                 showLabels={i === 0}
                 isToday={dateKeys[i] === todayKey}
                 registerDayGrid={registerDayGrid}

@@ -596,14 +596,18 @@ export function DayCalendar({
 
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
+      {/* Date header and all-day row stay put; only the timed grid scrolls under them. */}
+      <div style={stickyHeaderTop != null
+        ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60, background: '#FBFAF9' }
+        : undefined}
+      >
       <div style={{
         fontSize: compact ? '12px' : '16px',
         fontWeight: 600,
         color: '#1D212B',
         padding: compact ? '8px 10px' : '12px 16px',
-        border: '1px solid #E7E3DF',
-        background: stickyHeaderTop != null ? '#FBFAF9' : 'transparent',
-        ...(stickyHeaderTop != null ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60 } : {}),
+        paddingLeft: `${timeColWidth + (compact ? 10 : 16)}px`,
+        borderBottom: '1px solid #E7E3DF',
       }}>
         {date}
       </div>
@@ -623,8 +627,7 @@ export function DayCalendar({
           }}
           style={{
           padding: '4px 4px',
-          border: '1px solid #E7E3DF',
-          borderTop: 'none',
+          borderBottom: '1px solid #E7E3DF',
           background: 'transparent',
           display: 'flex',
           flexDirection: 'column',
@@ -700,6 +703,7 @@ export function DayCalendar({
           })}
         </div>
       )}
+      </div>
 
       <div
         ref={setGridEl}
@@ -707,34 +711,40 @@ export function DayCalendar({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         style={{
-          border: '1px solid #E7E3DF',
-          borderTop: 'none',
           background: 'transparent',
           position: 'relative',
-          borderLeft: showLabels ? '1px solid #E7E3DF' : 'none',
+          borderLeft: showLabels ? 'none' : '1px solid #EFEDEB',
         }}
       >
-        {slots.map((time) => (
-          <div key={time} style={{
-            display: 'flex',
-            minHeight: `${SLOT_HEIGHT}px`,
-            borderBottom: '1px dashed #EFEDEB',
-          }}>
-            {showLabels && (
+        {slots.map((time) => {
+          const isHour = time % 1 === 0;
+          return (
+            <div key={time} style={{ display: 'flex', height: `${SLOT_HEIGHT}px` }}>
+              {showLabels && (
+                <div style={{ width: compact ? '40px' : '60px', flexShrink: 0, position: 'relative' }}>
+                  {isHour && (
+                    <span style={{
+                      position: 'absolute',
+                      right: compact ? '6px' : '8px',
+                      top: '-7px',
+                      fontSize: compact ? '10px' : '12px',
+                      lineHeight: '14px',
+                      color: '#9ca3af',
+                      whiteSpace: 'nowrap',
+                    }}>
+                      {formatTimeLabel(time).replace(':00', '')}
+                    </span>
+                  )}
+                </div>
+              )}
               <div style={{
-                width: compact ? '40px' : '60px',
-                padding: compact ? '4px 4px' : '4px 8px',
-                fontSize: compact ? '10px' : '12px',
-                color: '#9ca3af',
-                textAlign: 'right',
-                flexShrink: 0,
-                borderRight: '1px solid #EFEDEB',
-              }}>
-                {formatTimeLabel(time)}
-              </div>
-            )}
-          </div>
-        ))}
+                flex: 1,
+                boxSizing: 'border-box',
+                borderTop: isHour ? '1px dashed #E7E3DF' : 'none',
+              }} />
+            </div>
+          );
+        })}
 
         {zones.length > 0 && (
           <div
