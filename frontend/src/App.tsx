@@ -7,11 +7,14 @@ import { useIceboxedTasks } from './hooks/useTasks';
 import { useAuth } from './hooks/useAuth';
 import { ToastProvider, useToast } from './components/shared/Toast';
 import { useIsMobile } from './hooks/useViewport';
+import { PendingCompleteBar } from './components/shared/PendingCompleteBar';
 
 const TodayView = lazy(() => import('./components/TodayView/TodayView').then(module => ({ default: module.TodayView })));
+const CompletedView = lazy(() => import('./components/CompletedView/CompletedView').then(module => ({ default: module.CompletedView })));
 const IceboxView = lazy(() => import('./components/IceboxView/IceboxView').then(module => ({ default: module.IceboxView })));
 const InvestmentListView = lazy(() => import('./components/InvestmentsView/InvestmentListView').then(module => ({ default: module.InvestmentListView })));
 const InvestmentDetailView = lazy(() => import('./components/InvestmentsView/InvestmentDetailView').then(module => ({ default: module.InvestmentDetailView })));
+const PlanningView = lazy(() => import('./components/PlanningView/PlanningView').then(module => ({ default: module.PlanningView })));
 const Login = lazy(() => import('./components/Auth/Login').then(module => ({ default: module.Login })));
 const AdminPanel = lazy(() => import('./components/Auth/AdminPanel').then(module => ({ default: module.AdminPanel })));
 
@@ -42,6 +45,8 @@ function AppContent() {
 
   const notifyQueryError = useCallback(
     (error: Error) => {
+      // Queries that start before sign-in finishes are not worth an error message.
+      if (error.message === 'Authentication required') return;
       showToast(error.message || 'Something went wrong');
     },
     [showToast],
@@ -64,6 +69,7 @@ function AppContent() {
 
   const tabs = [
     { id: 'me' as TabId, label: 'Me' },
+    { id: 'planning' as TabId, label: 'Planning' },
     { id: 'family' as TabId, label: 'Family' },
     { id: 'investments' as TabId, label: 'Investments' },
   ];
@@ -79,9 +85,9 @@ function AppContent() {
     signOut();
   };
 
-  // Keyboard shortcuts: 1-3 to switch tabs
+  // Keyboard shortcuts: 1-4 to switch tabs
   useEffect(() => {
-    const tabMap: Record<string, TabId> = { '1': 'me', '2': 'family', '3': 'investments' };
+    const tabMap: Record<string, TabId> = { '1': 'me', '2': 'planning', '3': 'family', '4': 'investments' };
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
@@ -132,12 +138,12 @@ function AppContent() {
         borderBottom: '1px solid #E7E3DF',
         flexShrink: 0,
       }}>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <TabBar tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
         </div>
         <div style={{
           display: 'flex', alignItems: 'center', gap: '8px',
-          padding: '12px 16px', flexShrink: 0,
+          padding: isMobile ? '6px 8px 6px 0' : '12px 16px', flexShrink: 0,
         }}>
           <button
             onClick={() => setShowMenu(true)}
@@ -160,6 +166,13 @@ function AppContent() {
             {iceboxTasks.length > 0 && (
               <span style={drawerBadge}>{iceboxTasks.length}</span>
             )}
+          </button>
+
+          <button
+            onClick={() => handleTabChange('completed')}
+            style={drawerActionBtn}
+          >
+            Completed
           </button>
 
           {user.isAdmin && (
@@ -188,10 +201,13 @@ function AppContent() {
         <Suspense fallback={<SectionLoading />}>
           {activeTab === 'me' && <TodayView plannerScope="me" />}
           {activeTab === 'family' && <TodayView plannerScope="family" />}
+          {activeTab === 'planning' && <PlanningView onOpenPlanner={() => handleTabChange('me')} />}
 
           {activeTab === 'icebox' && (
             <IceboxView />
           )}
+
+          {activeTab === 'completed' && <CompletedView />}
 
           {activeTab === 'investments' && !openInvestmentId && (
             <InvestmentListView onOpenInvestment={setOpenInvestmentId} />
@@ -205,6 +221,8 @@ function AppContent() {
           )}
         </Suspense>
       </div>
+
+      <PendingCompleteBar />
 
       {showAdmin && (
         <Suspense fallback={null}>
@@ -267,6 +285,7 @@ const menuBtn: React.CSSProperties = {
   border: '1px solid #E7E3DF',
   borderRadius: '999px',
   padding: '6px 14px',
+  minHeight: '40px',
   fontSize: '18px',
   color: '#1D212B',
 };

@@ -8,6 +8,8 @@ import {
   useCreateTask,
   useTriageTask,
   useUpdateTask,
+  useCompleteTask,
+  useIceboxTask,
   useDueSoonTasks,
   isOverdueOrDueToday,
   type PlannerScope,
@@ -15,7 +17,9 @@ import {
 import { useInvestments } from '../../hooks/useInvestments';
 import { useAuth } from '../../hooks/useAuth';
 import { readPlannerStorage, writePlannerStorage } from '../../plannerStorage';
-import { useIsMobile } from '../../hooks/useViewport';
+import { useIsMobile, useViewportWidth } from '../../hooks/useViewport';
+import { useToast } from '../shared/Toast';
+import { TaskSheet } from '../shared/TaskSheet';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
 import type { CalEvent, PlacedTaskDragPreview } from './dayCalendarTypes';
 import type { CalendarEvent, Task, TaskSize } from '../../types';
@@ -101,8 +105,16 @@ export interface TodayViewProps {
   plannerScope?: PlannerScope;
 }
 
+const TASK_LIST_PANE_WIDTH_PX = 600;
+const MIN_DAY_COLUMN_WIDTH_PX = 140;
+
 export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
   const isMobile = useIsMobile();
+  const viewportWidth = useViewportWidth();
+  const { showToast } = useToast();
+  // Finger-sized controls on phones; desktop keeps its compact sizes.
+  const touchTarget: React.CSSProperties = isMobile ? { minHeight: '40px', minWidth: '40px' } : {};
+  const touchChip: React.CSSProperties = isMobile ? { minHeight: '36px', padding: '6px 12px' } : {};
   const { user } = useAuth();
   const { data: investments = [] } = useInvestments('active');
   const { data: vitalTasks = [] } = useVitalTasks();
@@ -226,7 +238,13 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     writePlannerStorage(plannerScope, 'bedTimeHour', bedTimeHour.toString());
   }, [plannerScope, bedTimeHour]);
 
-  const visibleDayCount = isMobile ? 1 : dayCount;
+  // Five columns need room next to the task list; fall back to two days in a narrow window.
+  const calendarPaneWidth = viewportWidth - TASK_LIST_PANE_WIDTH_PX;
+  const visibleDayCount = isMobile
+    ? 1
+    : dayCount === 5 && calendarPaneWidth < 5 * MIN_DAY_COLUMN_WIDTH_PX
+      ? 2
+      : dayCount;
 
   const calendarAtPastLimit = useMemo(
     () => isCalendarScrollAtPastLimit(startDate, visibleDayCount),
@@ -365,7 +383,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
             type: calType,
             investmentName: investments.find(i => i.id === task.investmentId)?.name,
           });
-        } else if (!task.placement && dateKey === todayKey && isOverdueOrDueToday(task.deadline)) {
+        } else if (!isMobile && !task.placement && dateKey === todayKey && isOverdueOrDueToday(task.deadline)) {
           events.push({
             id: `task-${task.id}`,
             title: task.title,
@@ -380,7 +398,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
 
       return events;
     });
-  }, [dateKeys, calendarQuery.data, visibleFeedIds, schedulableCalendarTasks, todayKey, placedTaskDragPreview]);
+  }, [dateKeys, calendarQuery.data, visibleFeedIds, schedulableCalendarTasks, todayKey, placedTaskDragPreview, isMobile]);
 
   const maxAllDayCount = useMemo(() => {
     return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay).length), 0);
@@ -456,10 +474,24 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     [dateKeys],
   );
 
+  // On a phone, a task tapped on the calendar opens right there instead of in the task list.
+  const [calendarTaskId, setCalendarTaskId] = useState<string | null>(null);
+  const calendarTask = useMemo(
+    () => (calendarTaskId ? [...allSizedTasks, ...dueSoonTasks].find((t) => t.id === calendarTaskId) ?? null : null),
+    [calendarTaskId, allSizedTasks, dueSoonTasks],
+  );
+  const completeTask = useCompleteTask();
+  const iceboxTask = useIceboxTask();
+
   const focusPlacedTaskInList = useCallback(
     (taskId: string) => {
       const task = [...allSizedTasks, ...dueSoonTasks].find((t) => t.id === taskId);
       if (!task) return;
+
+      if (isMobile) {
+        setCalendarTaskId(taskId);
+        return;
+      }
 
       setSidebarMode(task.vital === true ? 'vital' : 'other');
 
@@ -544,7 +576,13 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     if (!captureValue.trim()) return;
     createTask.mutate({ title: captureValue.trim() });
     setCaptureValue('');
+    // On a phone the inbox is inside the task drawer, so confirm the capture here.
+    if (isMobile && !drawerOpen) showToast('Added to your inbox', 'success');
   };
+
+  const unplacedDueCount = dueSoonForSidebar.filter(
+    (task) => !task.placement && isOverdueOrDueToday(task.deadline),
+  ).length;
 
   const handleSidebarModeSelect = useCallback(
     (mode: SidebarMode) => {
@@ -659,7 +697,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                           type="button"
                           onClick={() => handleInboxSetSize(task.id, s)}
                           style={{
-                            ...triageSizeBtnStyle,
+                            ...triageSizeBtnStyle, ...touchChip,
                             ...(task.size === s ? triageSizeBtnSelectedStyle : {}),
                           }}
                           title={`Size: ${formatTaskSizeForUi(s)}`}
@@ -674,7 +712,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                         type="button"
                         onClick={() => handleInboxSetVital(task.id, true)}
                         style={{
-                          ...triageImportanceIdleStyle,
+                          ...triageImportanceIdleStyle, ...touchChip,
                           ...(importanceForUi === true ? triageImportanceVitalActiveStyle : {}),
                         }}
                         title="Vital — schedule first"
@@ -685,7 +723,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                         type="button"
                         onClick={() => handleInboxSetVital(task.id, false)}
                         style={{
-                          ...triageImportanceIdleStyle,
+                          ...triageImportanceIdleStyle, ...touchChip,
                           ...(importanceForUi === false ? triageImportanceOtherActiveStyle : {}),
                         }}
                         title="Other — normal backlog"
@@ -869,13 +907,33 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               minWidth: 'min-content',
             }}
           >
+          {isMobile && (
+            <div style={{ marginBottom: '10px', display: 'grid', gap: '8px' }}>
+              <input
+                type="text"
+                value={captureValue}
+                onChange={e => setCaptureValue(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleCapture(); }}
+                enterKeyHint="done"
+                placeholder="+ Add a task..."
+                aria-label="Add a task"
+                style={mobileCaptureInputStyle}
+              />
+              {unplacedDueCount > 0 && (
+                <button type="button" onClick={() => setDrawerOpen(true)} style={mobileDueBannerStyle}>
+                  <span>{unplacedDueCount} due or overdue</span>
+                  <span aria-hidden>View ›</span>
+                </button>
+              )}
+            </div>
+          )}
           <div style={{
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
             marginBottom: '12px',
           }}>
-            <button onClick={goToToday} style={{ ...navBtn, fontSize: '12px', padding: '4px 12px' }}>
+            <button onClick={goToToday} style={{ ...navBtn, ...touchTarget, fontSize: '12px', padding: '4px 12px' }}>
               Today
             </button>
             <button
@@ -883,7 +941,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               onClick={navigateBack}
               disabled={calendarAtPastLimit}
               style={{
-                ...navBtn,
+                ...navBtn, ...touchTarget,
                 ...(calendarAtPastLimit ? navBtnDisabled : {}),
               }}
               title={calendarAtPastLimit ? 'At earliest date in range' : 'Previous day'}
@@ -896,7 +954,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               onClick={navigateForward}
               disabled={calendarAtFutureLimit}
               style={{
-                ...navBtn,
+                ...navBtn, ...touchTarget,
                 ...(calendarAtFutureLimit ? navBtnDisabled : {}),
               }}
               title={calendarAtFutureLimit ? 'At latest date in range' : 'Next day'}
@@ -911,7 +969,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               <button 
                 onClick={handleRefresh}
                 disabled={calendarQuery.isFetching}
-                style={{ ...navBtn, padding: '4px 8px', fontSize: '14px', opacity: calendarQuery.isFetching ? 0.5 : 1 }}
+                style={{ ...navBtn, ...touchTarget, padding: '4px 8px', fontSize: '14px', opacity: calendarQuery.isFetching ? 0.5 : 1 }}
                 title="Refresh Calendar"
               >
                 {calendarQuery.isFetching ? '⏳' : '🔄'}
@@ -945,7 +1003,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                   
                   <button 
                     onClick={() => setIsSettingsOpen(true)}
-                    style={{ ...navBtn, padding: '4px 8px', fontSize: '14px' }}
+                    style={{ ...navBtn, ...touchTarget, padding: '4px 8px', fontSize: '14px' }}
                     title="Calendar Settings"
                   >
                     ⚙️
@@ -954,7 +1012,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               )}
             </div>
             {isMobile && (
-              <button onClick={() => setDrawerOpen(true)} style={{ ...navBtn }}>
+              <button onClick={() => setDrawerOpen(true)} style={{ ...navBtn, ...touchTarget }}>
                 Tasks
               </button>
             )}
@@ -1015,7 +1073,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
           <div
             ref={listPaneScrollRef}
             style={{
-              width: '600px',
+              width: `${TASK_LIST_PANE_WIDTH_PX}px`,
               flexShrink: 0,
               minHeight: 0,
               padding: '12px 16px',
@@ -1056,6 +1114,15 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
         </SideDrawer>
       )}
 
+      {isMobile && calendarTask && (
+        <TaskSheet
+          task={calendarTask}
+          onClose={() => setCalendarTaskId(null)}
+          onComplete={(id) => completeTask.mutate(id)}
+          onIcebox={(id) => iceboxTask.mutate(id)}
+        />
+      )}
+
       <SideDrawer open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} title="Calendar Settings">
         <div style={{ display: 'grid', gap: '20px', padding: '16px' }}>
           <div>
@@ -1094,6 +1161,38 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     </div>
   );
 }
+
+const mobileCaptureInputStyle: React.CSSProperties = {
+  width: '100%',
+  minHeight: '44px',
+  padding: '10px 14px',
+  border: '1px solid #E7E3DF',
+  borderRadius: '12px',
+  fontSize: '16px',
+  background: '#fff',
+  color: '#1D212B',
+  outline: 'none',
+  fontFamily: 'inherit',
+  boxSizing: 'border-box',
+};
+
+const mobileDueBannerStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  width: '100%',
+  minHeight: '40px',
+  padding: '8px 14px',
+  border: '1px solid #F3C9C4',
+  borderRadius: '12px',
+  background: '#FDF1EF',
+  color: '#B4443A',
+  fontSize: '13px',
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  cursor: 'pointer',
+  boxSizing: 'border-box',
+};
 
 const navBtn: React.CSSProperties = {
   padding: '4px 10px',

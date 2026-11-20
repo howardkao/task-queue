@@ -20,6 +20,27 @@ const OVERLAP_LANE_OVERLAP_FRACTION = 0.3;
 const TIMED_TRACK_LEFT_GUTTER_PX = 8;
 const TIMED_TRACK_RIGHT_MARGIN_PX = 4;
 const PRE_DRAG_THRESHOLD_SQ = PLACED_TASK_PRE_DRAG_MOVE_PX * PLACED_TASK_PRE_DRAG_MOVE_PX;
+/** How long a finger must rest on a placed task before it can be dragged. */
+/**
+ * A tap opens the task sheet on pointerup, but the browser then sends a click to whatever
+ * is now under the finger: the sheet's backdrop, which would close it straight away.
+ * Swallow that one follow-up click.
+ */
+function swallowNextClick() {
+  const stop = (ce: MouseEvent) => {
+    ce.stopPropagation();
+    ce.preventDefault();
+    done();
+  };
+  const done = () => {
+    window.removeEventListener('click', stop, true);
+    window.clearTimeout(timer);
+  };
+  const timer = window.setTimeout(done, 500);
+  window.addEventListener('click', stop, true);
+}
+
+const TOUCH_HOLD_TO_DRAG_MS = 300;
 
 export type { CalEvent } from './dayCalendarTypes';
 
@@ -197,31 +218,72 @@ export function DayCalendar({
     const startX = e.clientX;
     const startY = e.clientY;
     let dragStarted = false;
+    let moved = false;
+
+    // Touch: a quick swipe on a block must still scroll the day, so a block is only
+    // picked up after a short hold. Once it is, the non-passive touchmove listener
+    // stops the browser from scrolling for the rest of the gesture.
+    const isTouch = e.pointerType === 'touch';
+    const blockEl = e.currentTarget as HTMLElement;
+    // Where on the block it was grabbed, so the block stays under the finger instead of
+    // jumping its top edge to the pointer.
+    const grabOffsetY = startY - blockEl.getBoundingClientRect().top;
+    let holdTimer: number | null = null;
+    const blockScrollWhileDragging = (te: TouchEvent) => {
+      if (dragStarted && te.cancelable) te.preventDefault();
+    };
+
+    const startDrag = () => {
+      dragStarted = true;
+      const pr = propsRef.current;
+      dragDateKeyRef.current = pr.dateKey;
+      const init: PlacedTaskDragPreview = {
+        taskId,
+        dateKey: pr.dateKey,
+        startHour: ev.startHour,
+        duration: ev.duration,
+        allDay: false,
+      };
+      lastPreviewDuringDragRef.current = init;
+      pr.onPlacedTaskDragPreviewChange?.(init);
+    };
+
+    const cleanup = () => {
+      if (holdTimer !== null) window.clearTimeout(holdTimer);
+      holdTimer = null;
+      blockEl.removeEventListener('touchmove', blockScrollWhileDragging);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    if (isTouch) {
+      blockEl.addEventListener('touchmove', blockScrollWhileDragging, { passive: false });
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        startDrag();
+        navigator.vibrate?.(12);
+      }, TOUCH_HOLD_TO_DRAG_MS);
+    }
 
     const onMove = (pe: PointerEvent) => {
       if (pe.pointerId !== e.pointerId) return;
       const dx = pe.clientX - startX;
       const dy = pe.clientY - startY;
-      if (!dragStarted && dx * dx + dy * dy > PRE_DRAG_THRESHOLD_SQ) {
-        dragStarted = true;
-        const pr = propsRef.current;
-        dragDateKeyRef.current = pr.dateKey;
-        const init: PlacedTaskDragPreview = {
-          taskId,
-          dateKey: pr.dateKey,
-          startHour: ev.startHour,
-          duration: ev.duration,
-          allDay: false,
-        };
-        lastPreviewDuringDragRef.current = init;
-        pr.onPlacedTaskDragPreviewChange?.(init);
+      const pastThreshold = dx * dx + dy * dy > PRE_DRAG_THRESHOLD_SQ;
+      if (isTouch && !dragStarted) {
+        // Moved before the hold finished: the finger is scrolling, not dragging.
+        if (pastThreshold) cleanup();
+        return;
       }
-      if (dragStarted) {
+      if (!dragStarted && pastThreshold) startDrag();
+      if (dragStarted && pastThreshold) moved = true;
+      if (dragStarted && moved) {
         const pr = propsRef.current;
         if (!pr.computeTimedDragPlacement) return;
         const next = pr.computeTimedDragPlacement(
           pe.clientX,
-          pe.clientY,
+          pe.clientY - grabOffsetY,
           dragDateKeyRef.current,
           ev.duration,
         );
@@ -242,21 +304,28 @@ export function DayCalendar({
 
     const onUp = (pe: PointerEvent) => {
       if (pe.pointerId !== e.pointerId) return;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      cleanup();
       const pr = propsRef.current;
       const dx = pe.clientX - startX;
       const dy = pe.clientY - startY;
+      const cancelled = pe.type === 'pointercancel';
       if (!dragStarted) {
-        if (dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ) {
+        // A cancelled touch means the browser took the gesture (scrolling); it is not a tap.
+        if (!cancelled && dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ) {
+          if (isTouch) swallowNextClick();
           pr.onPlacedTaskInList?.(taskId);
         }
       } else {
         const p = lastPreviewDuringDragRef.current;
         lastPreviewDuringDragRef.current = null;
         pr.onPlacedTaskDragPreviewChange?.(null);
-        if (p) pr.onTaskMove?.(p.taskId, p.startHour, p.dateKey);
+        if (cancelled) return;
+        if (p && moved) {
+          pr.onTaskMove?.(p.taskId, p.startHour, p.dateKey);
+        } else {
+          // Pressed long enough to pick the block up but never moved it: that was a slow tap.
+          pr.onPlacedTaskInList?.(taskId);
+        }
       }
     };
 
@@ -337,6 +406,7 @@ export function DayCalendar({
       const dy = pe.clientY - startY;
       if (!dragStarted) {
         if (dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ) {
+          if (e.pointerType === 'touch') swallowNextClick();
           pr.onPlacedTaskInList?.(taskId);
         }
       } else {
@@ -354,11 +424,13 @@ export function DayCalendar({
     window.addEventListener('pointercancel', onUp);
   }, []);
 
-  const handleResizeMouseDown = useCallback((e: React.MouseEvent, eventId: string) => {
+  const handleResizePointerDown = useCallback((e: React.PointerEvent, eventId: string) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const event = events.find(ev => ev.id === eventId);
     if (!event) return;
+    const pointerId = e.pointerId;
 
     const stateRef = {
       currentStartHour: event.startHour,
@@ -373,8 +445,10 @@ export function DayCalendar({
       currentDuration: event.duration,
     });
 
-    const handleMouseMove = (me: MouseEvent) => {
-      const deltaY = me.clientY - e.clientY;
+    const startClientY = e.clientY;
+    const handleMouseMove = (me: PointerEvent) => {
+      if (me.pointerId !== pointerId) return;
+      const deltaY = me.clientY - startClientY;
       const deltaHours = deltaY / PX_PER_HOUR;
       const newDuration = snapToGrid(event.duration + deltaHours);
       const clamped = Math.max(SNAP, Math.min(newDuration, endHour - event.startHour));
@@ -382,15 +456,20 @@ export function DayCalendar({
       setInteracting(prev => prev ? { ...prev, currentDuration: clamped } : null);
     };
 
-    const handleMouseUp = () => {
-      onTaskResize?.(eventId.replace('task-', ''), stateRef.currentDuration);
+    const handleMouseUp = (me: PointerEvent) => {
+      if (me.pointerId !== pointerId) return;
+      if (me.type !== 'pointercancel' && stateRef.currentDuration !== event.duration) {
+        onTaskResize?.(eventId.replace('task-', ''), stateRef.currentDuration);
+      }
       setInteracting(null);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handleMouseMove);
+      window.removeEventListener('pointerup', handleMouseUp);
+      window.removeEventListener('pointercancel', handleMouseUp);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handleMouseMove);
+    window.addEventListener('pointerup', handleMouseUp);
+    window.addEventListener('pointercancel', handleMouseUp);
   }, [events, endHour, onTaskResize]);
 
   const timeColWidth = showLabels ? (compact ? 40 : 60) : 0;
@@ -568,6 +647,7 @@ export function DayCalendar({
                     zIndex: isActiveAllDayDrag ? 12 : undefined,
                     position: 'relative',
                   }}
+                  data-calendar-task-id={isUserTask ? taskId : undefined}
                   title={event.title}
                 >
                   {isUserTask && taskChrome && (
@@ -583,19 +663,7 @@ export function DayCalendar({
                       type="button"
                       onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
                       onPointerDown={(ev) => ev.stopPropagation()}
-                      style={{
-                        marginLeft: '8px',
-                        padding: '0 6px',
-                        border: '1px solid #E7E3DF',
-                        borderRadius: '6px',
-                        background: '#fff',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        fontFamily: 'inherit',
-                        color: '#9ca3af',
-                        lineHeight: '1.2',
-                        flexShrink: 0,
-                      }}
+                      style={{ ...removeFromCalendarButtonStyle, marginLeft: '0px' }}
                       title="Remove from calendar"
                       aria-label="Remove from calendar"
                     >
@@ -726,6 +794,7 @@ export function DayCalendar({
           return (
           <div
             key={event.id}
+            data-calendar-task-id={isPlacedTaskEventType(event.type) ? event.id.replace('task-', '') : undefined}
             style={getEventStyle(event)}
             onPointerDown={isPlacedTaskEventType(event.type)
               ? (ev) => attachPlacedTimedPointerSession(ev, event.id, event)
@@ -747,18 +816,7 @@ export function DayCalendar({
                       type="button"
                       onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
                       onPointerDown={(ev) => ev.stopPropagation()}
-                      style={{
-                        padding: '0 6px',
-                        border: '1px solid #E7E3DF',
-                        borderRadius: '6px',
-                        background: '#fff',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        fontFamily: 'inherit',
-                        color: '#9ca3af',
-                        lineHeight: '1.2',
-                        flexShrink: 0,
-                      }}
+                      style={removeFromCalendarButtonStyle}
                       title="Remove from calendar"
                       aria-label="Remove from calendar"
                     >
@@ -767,14 +825,15 @@ export function DayCalendar({
                   )}
                 </div>
                 <div
-                  onPointerDown={(ev) => ev.stopPropagation()}
-                  onMouseDown={(ev) => handleResizeMouseDown(ev, event.id)}
+                  onPointerDown={(ev) => handleResizePointerDown(ev, event.id)}
                   style={{
                     position: 'absolute',
                     bottom: 0,
                     left: 0,
                     right: 0,
-                    height: '8px',
+                    height: '14px',
+                    // The handle is a dedicated strip, so it can claim touch gestures outright.
+                    touchAction: 'none',
                     cursor: 'ns-resize',
                     display: 'flex',
                     justifyContent: 'center',
@@ -1009,5 +1068,31 @@ export function DayCalendar({
     </div>
   );
 }
+
+/**
+ * The × on a placed task. It looks like the original small box but has a 36px
+ * tap area; the negative margin gives the extra space back to the layout.
+ */
+const removeFromCalendarButtonStyle: React.CSSProperties = {
+  width: '36px',
+  height: '36px',
+  margin: '-9px -7px -9px 1px',
+  padding: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  border: 'none',
+  outline: '1px solid #E7E3DF',
+  outlineOffset: '-8px',
+  borderRadius: '13px',
+  background: 'transparent',
+  cursor: 'pointer',
+  fontSize: '14px',
+  fontFamily: 'inherit',
+  color: '#9ca3af',
+  lineHeight: 1,
+  flexShrink: 0,
+  touchAction: 'manipulation',
+};
 
 export { findFreeSlot } from './dayCalendarUtils';

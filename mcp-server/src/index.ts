@@ -3,6 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { assertDayKey } from '@task-queue/shared';
 import {
   listTasks,
   getTask,
@@ -26,11 +27,144 @@ import {
   updateInitiative,
   deleteInitiative,
 } from './initiatives.js';
+import {
+  getDailyPlanningRecord,
+  getDayCalendarContext,
+  getDayCalendarEvents,
+  saveDayPlan,
+  saveDayRetro,
+} from './dailyPlanning.js';
 
 const server = new McpServer({
   name: 'task-queue',
   version: '2.0.0',
 });
+
+// ─── Daily planning pilot ─────────────────────────────────────
+
+function reviewDates(reviewDate?: string): { date: string; planDate: string } {
+  const now = new Date();
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const date = reviewDate ?? localToday;
+  assertDayKey(date);
+  const tomorrow = new Date(`${date}T00:00:00.000Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  return { date, planDate: tomorrow.toISOString().slice(0, 10) };
+}
+
+server.tool(
+  'start_reentry_review',
+  'Use when returning to Task Queue after a gap or when the user says its task data is stale. Interview the user about current reality before considering old records. Do not run a backlog grooming session or backfill missed retros.',
+  { reviewDate: z.string().optional().describe('Local day of re-entry as YYYY-MM-DD; defaults to the MCP host\'s local today') },
+  async ({ reviewDate }) => {
+    const { date, planDate } = reviewDates(reviewDate);
+    const [reviewRecord, planRecord, tomorrowCalendarEvents] = await Promise.all([
+      getDailyPlanningRecord(date),
+      getDailyPlanningRecord(planDate),
+      getDayCalendarEvents(planDate),
+    ]);
+    return { content: [{ type: 'text', text: JSON.stringify({
+      mode: 'reentry',
+      reviewDate: date,
+      planDate,
+      reviewRecord,
+      planRecord,
+      tomorrowCalendarEvents,
+      sourceStatus: {
+        legacyTasks: 'Unverified after a gap. Do not treat active, overdue, placed, or recurring task status as evidence of present priorities or actual completion.',
+        calendar: 'Cached mirror; recent changes may be missing. An event may be optional or compatible with another activity. Confirm its meaning with the user.',
+      },
+      meetingGuidance: [
+        'Start with a genuine, open question about what has been happening and what matters now. Do not open by reciting Task Queue data.',
+        'Let the user identify current priorities, commitments, and concerns in their own words. Ask focused follow-ups; do not demand a reconstruction of every missed day.',
+        'Treat old tasks as an archive, not a to-do list. Inspect a specific old item only if the user brings it up or asks. Do not promote, complete, icebox, or reschedule old tasks without explicit approval.',
+        'Do not require whole-backlog grooming before a useful plan. Distinguish what the user confirms is current from what remains unverified.',
+        'After understanding the present, use tomorrow’s calendar tentatively and help the user choose a first-pass plan. The user controls activities and placement.',
+        'Do not write catch-up retros. Offer a concise shareable record of the current state only if useful; otherwise save just the approved plan. All saved revisions are household-visible.',
+        'Show the exact text and activities before any save, and use save_day_retro or save_day_plan only after the user approves.',
+      ],
+    }, null, 2) }] };
+  },
+);
+
+server.tool(
+  'start_evening_review',
+  'Begin the normal agent-led evening retro and next-day planning conversation. If the user is returning after a gap or says Task Queue is stale, use start_reentry_review instead. Begin by asking how today went.',
+  { reviewDate: z.string().optional().describe('Local day being reviewed as YYYY-MM-DD; defaults to the MCP host\'s local today') },
+  async ({ reviewDate }) => {
+    const { date, planDate } = reviewDates(reviewDate);
+    const [reviewRecord, planRecord, reviewContext, planContext] = await Promise.all([
+      getDailyPlanningRecord(date),
+      getDailyPlanningRecord(planDate),
+      getDayCalendarContext(date),
+      getDayCalendarContext(planDate),
+    ]);
+    return { content: [{ type: 'text', text: JSON.stringify({
+      reviewDate: date,
+      planDate,
+      reviewRecord,
+      planRecord,
+      reviewContext,
+      planContext,
+      meetingGuidance: [
+        'Run the meeting. Open with “How did today go?” Let the user tell the story before drawing on records.',
+        'Follow the user’s account and energy. Ask a few useful follow-ups; use task and calendar data only to clarify gaps or contradictions. If they report the records are stale, switch to a re-entry conversation and stop treating old tasks as current.',
+        'If nights were missed, briefly invite anything worth carrying forward. Do not demand catch-up retros.',
+        'Summarize what mattered, then help make a reasonable first pass at tomorrow using the calendar and current plan. A short night still deserves an attempt at tomorrow.',
+        'The user chooses activities and placement. Do not invent a schedule or silently rearrange it.',
+        'Show the exact shareable retro and plan proposed for Task Queue. Save only after the user approves; all revisions are household-visible.',
+      ],
+    }, null, 2) }] };
+  },
+);
+
+server.tool(
+  'get_planning_day',
+  'Read a planning day and its calendar context. Start an evening retro by asking the user how the day went; use these records to clarify gaps, not to narrate their day for them.',
+  { date: z.string().describe('Local day as YYYY-MM-DD') },
+  async ({ date }) => {
+    const [record, context] = await Promise.all([
+      getDailyPlanningRecord(date),
+      getDayCalendarContext(date),
+    ]);
+    return { content: [{ type: 'text', text: JSON.stringify({ record, ...context }, null, 2) }] };
+  },
+);
+
+server.tool(
+  'save_day_retro',
+  'Save only the concise, shareable retrospective the user has approved. The underlying conversation may be private. All saved versions are household-visible, so editing later does not redact an earlier version. A missed night needs no catch-up record.',
+  {
+    date: z.string().describe('Day being reflected on, YYYY-MM-DD'),
+    expectedVersion: z.number().int().min(0).describe('Version returned by get_planning_day; prevents overwriting newer edits'),
+    summary: z.string().describe('User-approved account of what happened and mattered'),
+    carryForward: z.string().describe('User-approved points to carry into future planning'),
+  },
+  async ({ date, expectedVersion, summary, carryForward }) => {
+    const record = await saveDayRetro(date, { summary, carryForward }, expectedVersion);
+    return { content: [{ type: 'text', text: JSON.stringify({ date: record.date, version: record.version, retro: record.retro }, null, 2) }] };
+  },
+);
+
+server.tool(
+  'save_day_plan',
+  'Save the next-day plan only after the user has chosen and approved it. Leave startMinute null for a selected but unplaced activity; never invent calendar placement. Later calls revise the living plan and keep its history.',
+  {
+    date: z.string().describe('Planned local day, YYYY-MM-DD'),
+    expectedVersion: z.number().int().min(0).describe('Version returned by get_planning_day; prevents overwriting newer edits'),
+    note: z.string().describe('User-approved planning rationale or focus'),
+    activities: z.array(z.object({
+      id: z.string().describe('Stable ID across revisions of the same activity'),
+      title: z.string(),
+      startMinute: z.number().int().nullable().describe('Minutes after local midnight; null if unplaced'),
+      durationMinutes: z.number().int().nullable().describe('Duration in minutes; required if placed'),
+    })).describe('Activities the user chose for this day'),
+  },
+  async ({ date, expectedVersion, note, activities }) => {
+    const record = await saveDayPlan(date, { note, activities }, expectedVersion);
+    return { content: [{ type: 'text', text: JSON.stringify({ date: record.date, version: record.version, plan: record.plan }, null, 2) }] };
+  },
+);
 
 // ─── Task Tools ───────────────────────────────────────────────
 

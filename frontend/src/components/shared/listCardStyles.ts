@@ -31,14 +31,20 @@ export const listCardTitleStyle: CSSProperties = {
 
 /** Checkmark complete control on list task cards (Today sidebar, etc.). */
 export const listCardCompleteButtonStyle: CSSProperties = {
+  // 40px tap target that still looks and lays out like a 24px box: the negative
+  // margin gives the extra area back, and the inset outline draws the box.
   flexShrink: 0,
-  width: '24px',
-  height: '24px',
+  width: '40px',
+  height: '40px',
+  margin: '-8px',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  borderRadius: '6px',
-  border: '1px solid #d1d5db',
+  borderRadius: '14px',
+  border: 'none',
+  outline: '1px solid #d1d5db',
+  outlineOffset: '-9px',
+  touchAction: 'manipulation',
   background: 'transparent',
   color: '#9ca3af',
   fontSize: '12px',

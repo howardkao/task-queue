@@ -230,6 +230,37 @@ service cloud.firestore {
       allow update, delete: if isOwner(resource.data);
     }
 
+    // Shareable, user-confirmed planning summaries. Private coaching material
+    // stays outside this collection; only the owner can revise a day.
+    match /planningDays/{dayId} {
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.householdId == userHouseholdId() &&
+        dayId == request.auth.uid + '_' + request.resource.data.date &&
+        request.resource.data.version == 1;
+      // The owner must be able to read a not-yet-created day. A missing
+      // document has no resource.data, so grant that get from its exact key.
+      allow get: if isSignedIn() && (
+        (
+          request.auth.uid.matches('^[A-Za-z0-9_-]+$') &&
+          dayId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        ) ||
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.householdId != null && resource.data.householdId == userHouseholdId())
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.householdId != null && resource.data.householdId == userHouseholdId())
+      );
+      allow update: if isSignedIn() &&
+        resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.householdId == resource.data.householdId &&
+        request.resource.data.date == resource.data.date &&
+        request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
     match /settings/{docId} {
       allow read, write: if isAdmin();
     }

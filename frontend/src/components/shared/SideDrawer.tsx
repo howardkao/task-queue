@@ -36,7 +36,7 @@ export function SideDrawer({ open, onClose, title, children, scrollBodyRef }: Si
         aria-labelledby="drawer-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+        <div className="flex items-center justify-between px-5 py-2.5 border-b border-border">
           <h2
             id="drawer-title"
             className="text-[13px] font-semibold text-foreground tracking-wide uppercase"
@@ -47,14 +47,14 @@ export function SideDrawer({ open, onClose, title, children, scrollBodyRef }: Si
             type="button"
             onClick={onClose}
             className={cn(
-              "flex cursor-pointer items-center justify-center w-7 h-7 rounded-md",
+              "-mr-2 flex cursor-pointer items-center justify-center w-10 h-10 rounded-md",
               "text-muted-foreground hover:text-foreground hover:bg-secondary",
               "transition-all duration-150",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             )}
             aria-label="Close drawer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 

@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type TabId = 'me' | 'family' | 'icebox' | 'investments';
+export type TabId = 'me' | 'family' | 'icebox' | 'investments' | 'planning' | 'completed';
 
 interface Tab {
   id: TabId;
@@ -16,7 +16,7 @@ interface TabBarProps {
 
 export function TabBar({ tabs, activeTab, onTabChange }: TabBarProps) {
   return (
-    <nav className="flex items-center gap-2 px-5 py-3">
+    <nav className="flex min-w-0 items-center gap-1 overflow-x-auto px-2 py-2 sm:gap-2 sm:px-5 sm:py-3">
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
@@ -24,7 +24,7 @@ export function TabBar({ tabs, activeTab, onTabChange }: TabBarProps) {
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
             className={cn(
-              "relative px-4 py-1.5 text-[13px] font-medium rounded-full transition-all duration-200",
+              "relative shrink-0 px-2.5 py-2.5 sm:px-4 sm:py-1.5 text-[13px] font-medium rounded-full transition-all duration-200",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               isActive
                 ? "bg-primary text-primary-foreground"

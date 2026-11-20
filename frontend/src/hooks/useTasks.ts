@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { requestComplete } from '../lib/pendingComplete';
 import {
   listTasks,
   createTask,
@@ -116,14 +117,37 @@ export function useUpdateTask() {
   });
 }
 
+function cachedTaskTitle(qc: QueryClient, id: string): string {
+  for (const [, data] of qc.getQueriesData<Task[]>({ queryKey: ['tasks'] })) {
+    const match = Array.isArray(data) ? data.find((task) => task?.id === id) : undefined;
+    if (match) return match.title;
+  }
+  return 'task';
+}
+
+/**
+ * Completing is deferred for a few seconds so it can be undone (see `pendingComplete`).
+ * The commit runs through the query client rather than a component, so it still
+ * happens if the list that started it has been closed.
+ */
 export function useCompleteTask() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => completeTask(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['tasks'] });
-    },
-  });
+  return useMemo(
+    () => ({
+      mutate: (id: string) => {
+        requestComplete(id, cachedTaskTitle(qc, id), () =>
+          qc
+            .getMutationCache()
+            .build(qc, {
+              mutationFn: (taskId: string) => completeTask(taskId),
+              onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
+            })
+            .execute(id),
+        );
+      },
+    }),
+    [qc],
+  );
 }
 
 export function useIceboxTask() {

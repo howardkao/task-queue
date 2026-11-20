@@ -6,6 +6,7 @@ import { useUpdateTask, useDeleteTask } from '../../hooks/useTasks';
 import { useInvestments } from '../../hooks/useInvestments';
 import { useInitiatives } from '../../hooks/useInitiatives';
 import { TaskRecurrenceSection } from './TaskRecurrenceSection';
+import { TaskScheduleSection } from './TaskScheduleSection';
 import {
   buildEditableState,
   dayOfWeekFromDate,
@@ -324,6 +325,17 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     },
     [buildCurrentState, persistDraft],
   );
+
+  // Escape closes the panel (saving first), unless a native picker or select has focus handling of its own.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      flushAutosave();
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [flushAutosave, onClose]);
 
   const handleDelete = () => {
     deleteTask.mutate(task.id);
@@ -703,32 +715,35 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
         </div>
       )}
 
-      <div className="flex items-center gap-2 pt-3 border-t border-border">
+      <TaskScheduleSection key={task.id} task={task} />
+
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
         {!confirmingDelete ? (
           <button
             type="button"
             onClick={() => setConfirmingDelete(true)}
             className={cn(
-              'flex items-center justify-center w-8 h-8 rounded-md',
+              'flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-md text-[13px]',
               'text-destructive/70 hover:text-destructive hover:bg-destructive/10',
               'transition-all duration-150',
             )}
             title="Delete task"
           >
             <Trash2 className="w-4 h-4" />
+            Delete
           </button>
         ) : (
           <button
             type="button"
             onClick={handleDelete}
             className={cn(
-              'flex items-center justify-center h-8 px-3 rounded-md',
-              'bg-destructive text-destructive-foreground font-medium text-[12px]',
+              'flex items-center justify-center h-10 px-3 rounded-md',
+              'bg-destructive text-destructive-foreground font-medium text-[13px]',
               'hover:bg-destructive/90 transition-all duration-150',
             )}
             title="Confirm delete"
           >
-            Delete
+            Confirm delete
           </button>
         )}
         {onIcebox && (
@@ -740,13 +755,14 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
               onClose();
             }}
             className={cn(
-              'flex items-center justify-center w-8 h-8 rounded-md',
+              'flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-md text-[13px]',
               'text-muted-foreground hover:text-foreground hover:bg-secondary',
               'transition-all duration-150',
             )}
-            title="Icebox"
+            title="Move to the icebox"
           >
             <Snowflake className="w-4 h-4" />
+            Icebox
           </button>
         )}
 
@@ -765,6 +781,17 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
           )}
           {saveState === 'error' && <span className="text-destructive">Save failed</span>}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            flushAutosave();
+            onClose();
+          }}
+          className="ml-auto h-10 px-4 rounded-md border border-border text-[13px] font-medium text-foreground hover:bg-secondary"
+        >
+          Done
+        </button>
       </div>
     </div>
   );
