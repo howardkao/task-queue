@@ -1,7 +1,13 @@
 import type { MutableRefObject } from 'react';
 import { useMemo, useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react';
 import { calendarEventCardChrome, calendarEventTitleStyle } from '../shared/listCardStyles';
-import { getPlacedTaskCalendarChrome } from '../../theme/calendarFeedPalette';
+import {
+  CALENDAR_FEED_PALETTE,
+  getPlacedTaskCalendarChrome,
+  hsl,
+  hslAlpha,
+  normalizeFeedColorId,
+} from '../../theme/calendarFeedPalette';
 import type { CalEvent, PlacedTaskDragPreview } from './dayCalendarTypes';
 import { DayCalendarEventModal } from './DayCalendarEventModal';
 import { ALL_DAY_ROW_HEIGHT, PX_PER_HOUR, SLOT_HEIGHT, SNAP, PLACED_TASK_PRE_DRAG_MOVE_PX } from './dayCalendarConstants';
@@ -13,6 +19,14 @@ import {
   snapToGrid,
 } from './dayCalendarUtils';
 import { computeTimedEventOverlapLayout } from './dayCalendarOverlapLayout';
+
+/** Right-hand column kept clear of events on days with background zones, so zone names stay readable. */
+const ZONE_LABEL_RAIL_PX = 64;
+const ZONE_LABEL_RAIL_PX_WIDE = 96;
+/** Tint strength of a background zone; the zone containing "now" is drawn at full strength. */
+const ZONE_TINT_ALPHA = 0.55;
+/** Slight lift so commitments read as solid objects above the zones. */
+const EVENT_LIFT_SHADOW = '0 1px 2px rgba(29, 33, 43, 0.14)';
 
 /** Horizontal overlap between adjacent lane columns: step = (1 − this) × card width. */
 const OVERLAP_LANE_OVERLAP_FRACTION = 0.3;
@@ -84,11 +98,13 @@ interface DayCalendarProps {
   onTaskRemove?: (taskId: string) => void;
   /** Hours for sidebar→calendar drag preview and drop clamping; defaults to 2 when unset. */
   sidebarDropDurationHoursRef?: MutableRefObject<number>;
+  /** When set, the date header sticks this many px below the top of the scrolling calendar pane. */
+  stickyHeaderTop?: number;
 }
 
 export function DayCalendar({
   date, dateKey, events, maxAllDayCount = 0, allDayHeight, allDayLayoutSyncKey, onAllDayHeightMeasured,
-  startHour = 7, endHour = 22, compact = false,
+  startHour = 7, endHour = 22, compact = false, stickyHeaderTop,
   showLabels = true, isToday = false,
   registerDayGrid,
   onPlacedTaskInList,
@@ -474,12 +490,18 @@ export function DayCalendar({
 
   const timeColWidth = showLabels ? (compact ? 40 : 60) : 0;
 
-  const { allDayEvents, timedEvents } = useMemo(() => {
+  const { allDayEvents, timedEvents, zones } = useMemo(() => {
     return {
       allDayEvents: events.filter(e => e.allDay),
-      timedEvents: events.filter(e => !e.allDay),
+      // Background zones never take part in lanes, overflow chips or drag targets.
+      timedEvents: events.filter(e => !e.allDay && !e.background),
+      zones: events
+        .filter(e => !e.allDay && e.background)
+        .slice()
+        .sort((a, b) => a.startHour - b.startHour),
     };
   }, [events]);
+  const zoneRailPx = zones.length > 0 ? (compact ? ZONE_LABEL_RAIL_PX : ZONE_LABEL_RAIL_PX_WIDE) : 0;
 
   // Measure all-day content height after layout; re-run when visible range, events, or column width change.
   useLayoutEffect(() => {
@@ -559,6 +581,7 @@ export function DayCalendar({
         : extChrome
           ? { background: extChrome.background, border: extChrome.border }
           : {}),
+      ...(zoneRailPx > 0 ? { boxShadow: EVENT_LIFT_SHADOW } : {}),
       padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px`,
       overflow: 'hidden',
       pointerEvents: 'auto',
@@ -579,7 +602,8 @@ export function DayCalendar({
         color: '#1D212B',
         padding: compact ? '8px 10px' : '12px 16px',
         border: '1px solid #E7E3DF',
-        background: 'transparent',
+        background: stickyHeaderTop != null ? '#FBFAF9' : 'transparent',
+        ...(stickyHeaderTop != null ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60 } : {}),
       }}>
         {date}
       </div>
@@ -712,6 +736,58 @@ export function DayCalendar({
           </div>
         ))}
 
+        {zones.length > 0 && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: `${timeColWidth}px`,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          >
+            {zones.map((zone) => {
+              const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
+              const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
+              return (
+                <div
+                  key={zone.id}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: `${(zone.startHour - startHour) * PX_PER_HOUR}px`,
+                    height: `${zone.duration * PX_PER_HOUR}px`,
+                    background: hslAlpha(p.bg, isCurrent ? 1 : ZONE_TINT_ALPHA),
+                    boxShadow: isCurrent ? `inset 0 0 0 1.5px ${hslAlpha(p.border, 0.35)}` : undefined,
+                  }}
+                >
+                  <div style={{
+                    position: 'absolute',
+                    top: '1px',
+                    right: '6px',
+                    maxWidth: 'calc(100% - 12px)',
+                    fontSize: compact ? '10px' : '11px',
+                    lineHeight: compact ? '11px' : '13px',
+                    fontWeight: isCurrent ? 700 : 500,
+                    color: hsl(p.border),
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}>
+                    {zone.title}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {isToday && currentHour >= startHour && currentHour <= endHour && (
           <div style={{
             position: 'absolute',
@@ -779,7 +855,7 @@ export function DayCalendar({
           style={{
             position: 'absolute',
             left: `${timeColWidth + TIMED_TRACK_LEFT_GUTTER_PX}px`,
-            right: `${TIMED_TRACK_RIGHT_MARGIN_PX}px`,
+            right: `${TIMED_TRACK_RIGHT_MARGIN_PX + zoneRailPx}px`,
             top: 0,
             bottom: 0,
             overflow: 'hidden',

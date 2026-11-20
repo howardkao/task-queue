@@ -115,6 +115,15 @@ export function CalendarFeedSettings() {
     }
   }
 
+  async function handleToggleDisplay(feed: CalendarFeed) {
+    try {
+      const next = feed.display === 'background' ? 'events' : 'background';
+      await updateFeed.mutateAsync({ id: feed.id, updates: { display: next } });
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'Failed to update display');
+    }
+  }
+
   async function handleToggleHidden(feed: CalendarFeed) {
     try {
       await updateFeed.mutateAsync({ id: feed.id, updates: { hiddenByUser: !feed.hiddenByUser } });
@@ -178,6 +187,15 @@ export function CalendarFeedSettings() {
                 title={feed.sharedWithFamily ? 'Shared with family (click to unshare)' : 'Share with family'}
               >
                 {feed.sharedWithFamily ? 'shared' : 'share'}
+              </button>
+              <button
+                style={{ ...iconBtnStyle, color: feed.display === 'background' ? '#1D212B' : '#9ca3af' }}
+                onClick={() => handleToggleDisplay(feed)}
+                title={feed.display === 'background'
+                  ? 'Shown as background zones behind events (click to show as events)'
+                  : 'Show as background zones behind events, for a schedule of time blocks'}
+              >
+                {feed.display === 'background' ? 'zones' : 'events'}
               </button>
               <button
                 style={iconBtnStyle}

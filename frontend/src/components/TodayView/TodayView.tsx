@@ -44,7 +44,14 @@ import {
   MOCK_CAL_EVENTS,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
-import { snapToGrid } from './dayCalendarUtils';
+import { formatHourMinute, snapToGrid } from './dayCalendarUtils';
+import { CALENDAR_FEED_PALETTE, hsl, hslAlpha, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
+
+/** Height of the sticky "Now" bar above the day grids, and the gap below it. */
+const NOW_BAR_HEIGHT_PX = 34;
+const NOW_BAR_GAP_PX = 8;
+/** On load, the day grid opens this many hours before the current time. */
+const AUTO_SCROLL_HOURS_BEFORE_NOW = 1;
 import { isTaskVisibleInFamily, isTaskVisibleInMe } from '../../taskPolicy';
 import { sortTasksWithinInvestments } from '../../lib/taskOrdering';
 import { defaultPlacementDurationHoursForTaskSize } from '../../lib/taskSizePlacement';
@@ -186,11 +193,11 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
   );
   const [wakeUpHour, setWakeUpHour] = useState(() => {
     const saved = readPlannerStorage(plannerScope, 'wakeUpHour');
-    return saved ? parseInt(saved, 10) : 8;
+    return saved ? parseInt(saved, 10) : 5;
   });
   const [bedTimeHour, setBedTimeHour] = useState(() => {
     const saved = readPlannerStorage(plannerScope, 'bedTimeHour');
-    return saved ? parseInt(saved, 10) : 22;
+    return saved ? parseInt(saved, 10) : 23;
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -316,6 +323,12 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     return ids;
   }, [calendarFeeds, plannerScope]);
 
+  /** Feeds drawn as background zones (an ideal-schedule calendar) rather than as events. */
+  const backgroundFeedIds = useMemo(
+    () => new Set(calendarFeeds.filter((f) => f.display === 'background').map((f) => f.id)),
+    [calendarFeeds],
+  );
+
   const handleRefresh = useCallback(() => {
     setShouldBustCache(true);
     // Reset the flag after a short delay so subsequent range changes use cache again
@@ -338,7 +351,8 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     const allRangeEvents = scopedEvents.length > 0 ? icalToCalEvents(scopedEvents) : [];
 
     return dateKeys.map((dateKey) => {
-      const dayIcalEvents = allRangeEvents.filter(e => {
+      const dayIcalEvents: CalEvent[] = [];
+      for (const e of allRangeEvents) {
         let ce: CalendarEvent | undefined;
         if (e.id.startsWith('mirror-')) {
           const docId = e.id.slice('mirror-'.length);
@@ -347,9 +361,9 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
           const idx = parseInt(e.id.replace('ical-', ''), 10);
           ce = calendarQuery.data?.events[idx];
         }
-        if (!ce) return false;
-        return eventOverlapsDateKey(ce, dateKey);
-      });
+        if (!ce || !eventOverlapsDateKey(ce, dateKey)) continue;
+        dayIcalEvents.push(ce.feedId && backgroundFeedIds.has(ce.feedId) ? { ...e, background: true } : e);
+      }
 
       // Fallback logic
       const baseEvents = calendarQuery.data !== null && calendarQuery.data !== undefined
@@ -398,7 +412,55 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
 
       return events;
     });
-  }, [dateKeys, calendarQuery.data, visibleFeedIds, schedulableCalendarTasks, todayKey, placedTaskDragPreview, isMobile]);
+  }, [dateKeys, calendarQuery.data, visibleFeedIds, backgroundFeedIds, schedulableCalendarTasks, todayKey, placedTaskDragPreview, isMobile]);
+
+  // Minute tick for the "Now" bar.
+  const [nowTick, setNowTick] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  /** Today's current and next background zone, when today is on screen. */
+  const nowBar = useMemo(() => {
+    const idx = dateKeys.indexOf(todayKey);
+    if (idx === -1) return null;
+    const zones = (eventsPerDay[idx] ?? [])
+      .filter((e) => e.background && !e.allDay)
+      .sort((a, b) => a.startHour - b.startHour);
+    if (zones.length === 0) return null;
+    const h = nowTick.getHours() + nowTick.getMinutes() / 60;
+    const current = zones.find((z) => h >= z.startHour && h < z.startHour + z.duration) ?? null;
+    const after = current ? current.startHour + current.duration : h;
+    const next = zones.find((z) => z !== current && z.startHour >= after) ?? null;
+    if (!current && !next) return null;
+    return { current, next };
+  }, [dateKeys, todayKey, eventsPerDay, nowTick]);
+
+  // Open the day grid an hour before now; all columns share one scroll position.
+  const calendarScrollRef = useRef<HTMLDivElement | null>(null);
+  const autoScrolledRangeRef = useRef<string | null>(null);
+  const autoScrollRangeKey = `${dateKeys[0]}|${dateKeys.length}|${wakeUpHour}|${bedTimeHour}`;
+  const hasNowBar = nowBar !== null;
+  useEffect(() => {
+    if (autoScrolledRangeRef.current === autoScrollRangeKey) return;
+    const frame = requestAnimationFrame(() => {
+      const container = calendarScrollRef.current;
+      const grid = dayGridElementsRef.current.get(dateKeys[0]);
+      if (!container || !grid) return;
+      autoScrolledRangeRef.current = autoScrollRangeKey;
+      const n = new Date();
+      const anchor = Math.min(
+        Math.max(n.getHours() + n.getMinutes() / 60 - AUTO_SCROLL_HOURS_BEFORE_NOW, wakeUpHour),
+        bedTimeHour,
+      );
+      const gridTop = grid.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      // Keep the target hour below the sticky bar and date headers.
+      const stickyPx = (hasNowBar ? NOW_BAR_HEIGHT_PX + NOW_BAR_GAP_PX : 0) + 36;
+      container.scrollTop = Math.max(0, gridTop + (anchor - wakeUpHour) * PX_PER_HOUR - stickyPx);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [autoScrollRangeKey, dateKeys, wakeUpHour, bedTimeHour, hasNowBar]);
 
   const maxAllDayCount = useMemo(() => {
     return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay).length), 0);
@@ -888,8 +950,9 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
           minHeight: 0,
         }}
       >
-        {/* Day Calendars — scrolls as one unit (nav + grids + footer note) */}
+        {/* Day Calendars — scrolls as one unit (nav + grids + footer note); Now bar and date headers stick */}
         <div
+          ref={calendarScrollRef}
           style={{
             flex: 1,
             minWidth: 0,
@@ -907,6 +970,55 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
               minWidth: 'min-content',
             }}
           >
+          {nowBar && (() => {
+            const zone = nowBar.current ?? nowBar.next!;
+            const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
+            return (
+              <div
+                aria-live="polite"
+                style={{
+                  position: 'sticky',
+                  top: 0,
+                  zIndex: 70,
+                  height: `${NOW_BAR_HEIGHT_PX}px`,
+                  marginBottom: `${NOW_BAR_GAP_PX}px`,
+                  boxSizing: 'border-box',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
+                  background: nowBar.current ? hsl(p.bg) : '#FFFFFF',
+                  border: `1px solid ${hslAlpha(p.border, 0.18)}`,
+                  color: hsl(p.border),
+                  fontSize: '13px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                }}
+              >
+                {nowBar.current ? (
+                  <>
+                    <span style={{ fontWeight: 700 }}>Now</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {nowBar.current.title} until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
+                    </span>
+                    {nowBar.next && (
+                      <span style={{ marginLeft: 'auto', fontSize: '12px', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        next: {nowBar.next.title}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span style={{ fontWeight: 700 }}>Next</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {zone.title} at {formatHourMinute(zone.startHour)}
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })()}
           {isMobile && (
             <div style={{ marginBottom: '10px', display: 'grid', gap: '8px' }}>
               <input
@@ -1032,6 +1144,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                 startHour={wakeUpHour}
                 endHour={bedTimeHour}
                 compact
+                stickyHeaderTop={nowBar ? NOW_BAR_HEIGHT_PX + NOW_BAR_GAP_PX : 0}
                 showLabels={i === 0}
                 isToday={dateKeys[i] === todayKey}
                 registerDayGrid={registerDayGrid}

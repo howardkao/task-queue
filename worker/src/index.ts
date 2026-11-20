@@ -20,6 +20,8 @@ interface StoredCalendarFeed {
   enabled: boolean;
   ownerId: string;
   sharedWithFamily: boolean;
+  /** 'background' draws the feed as schedule zones behind events instead of as events. */
+  display?: 'events' | 'background';
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +34,7 @@ interface CalendarFeedMeta {
   isOwner: boolean;
   sharedWithFamily: boolean;
   hiddenByUser: boolean;
+  display: 'events' | 'background';
 }
 
 interface FeedSyncMeta {
@@ -179,7 +182,7 @@ async function saveHiddenFeedIds(env: Env, uid: string, ids: Set<string>): Promi
 }
 
 function toFeedMeta(f: StoredCalendarFeed, callerId: string, hiddenIds: Set<string>): CalendarFeedMeta {
-  return { id: f.id, name: f.name, color: f.color, enabled: f.enabled, isOwner: f.ownerId === callerId, sharedWithFamily: f.sharedWithFamily, hiddenByUser: hiddenIds.has(f.id) };
+  return { id: f.id, name: f.name, color: f.color, enabled: f.enabled, isOwner: f.ownerId === callerId, sharedWithFamily: f.sharedWithFamily, hiddenByUser: hiddenIds.has(f.id), display: f.display ?? 'events' };
 }
 
 // ── Sync metadata (conditional GET + body hash) ─────────────────────────────
@@ -325,13 +328,15 @@ export default {
 
             // Only the owner can change feed properties
             const ownerFieldsRequested = body.name !== undefined || body.color !== undefined ||
-              body.enabled !== undefined || body.sharedWithFamily !== undefined || body.url !== undefined;
+              body.enabled !== undefined || body.sharedWithFamily !== undefined || body.url !== undefined ||
+              body.display !== undefined;
             if (ownerFieldsRequested) {
               if (!isOwner) return errorResponse('Not the feed owner', env, 403, request);
               if (body.name) feeds[idx].name = body.name;
               if (body.color) feeds[idx].color = body.color;
               if (body.enabled !== undefined) feeds[idx].enabled = body.enabled;
               if (body.sharedWithFamily !== undefined) feeds[idx].sharedWithFamily = body.sharedWithFamily;
+              if (body.display === 'events' || body.display === 'background') feeds[idx].display = body.display;
               if (body.url) {
                 feeds[idx].url = body.url;
                 await env.CALENDAR_KV.delete(`sync-meta:${feedId}`);

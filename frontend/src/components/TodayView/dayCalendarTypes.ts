@@ -23,4 +23,6 @@ export interface CalEvent {
   rrule?: string;
   rawStart?: string;
   rawEnd?: string;
+  /** From a feed shown as background zones: drawn as a band behind events, not as an event. */
+  background?: boolean;
 }
