@@ -3,8 +3,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { assertDayKey } from '@task-queue/shared';
+import { assertDayKey, normalizeUsualTime, type UsualTime } from '@task-queue/shared';
 import {
+  type Task,
   listTasks,
   getTask,
   createTask,
@@ -168,6 +169,37 @@ server.tool(
 
 // ─── Task Tools ───────────────────────────────────────────────
 
+const recurrenceSchema = z.object({
+  freq: z.enum(['daily', 'weekly', 'monthly', 'yearly', 'periodically', 'custom']),
+  interval: z.number().int().positive().optional(),
+  days: z.array(z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])).optional(),
+  customUnit: z.enum(['weekly', 'monthly']).optional(),
+  periodUnit: z.enum(['hours', 'days', 'weeks']).optional(),
+}).nullable().optional().describe('Recurrence rule for the task. Use null to clear it.');
+
+const usualTimeSchema = z.object({
+  start: z.string().describe('Local time in 24-hour HH:MM format'),
+  duration_minutes: z.number().describe('Duration in minutes'),
+}).nullable().optional().describe(
+  'Usual time of day for a recurring task. Makes it a routine: each occurrence is placed on the planner at this time. Requires a deadline and a date-based recurrence. Use null to clear it.',
+);
+
+function parseUsualTime(value: z.infer<typeof usualTimeSchema>): UsualTime | null | undefined {
+  if (value == null) return value;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.start)) {
+    throw new Error('Usual time start must be in 24-hour HH:MM format.');
+  }
+  const [hours, minutes] = value.start.split(':').map(Number);
+  const usualTime = normalizeUsualTime({
+    startHour: (hours * 60 + minutes) / 60,
+    duration: value.duration_minutes / 60,
+  });
+  if (!usualTime) {
+    throw new Error('Usual time duration_minutes must be positive and the routine must end by midnight.');
+  }
+  return usualTime;
+}
+
 server.tool(
   'add_task',
   'Create a new task. Lands in inbox when size or vital is omitted (untriaged). Size: S (~5 min), M (~1 hr), L (2-3 hr). Tasks in family investments are shared by default; set excludeFromFamily to make them private.',
@@ -179,12 +211,15 @@ server.tool(
     investmentId: z.string().optional().describe('Investment ID to assign this task to'),
     initiativeId: z.string().optional().describe('Initiative ID within the investment'),
     deadline: z.string().optional().describe('Deadline as ISO date string (e.g. "2026-04-01")'),
+    recurrence: recurrenceSchema,
+    usual_time: usualTimeSchema,
     excludeFromFamily: z.boolean().optional().describe('True to keep task private even in a family investment'),
   },
-  async ({ title, notes, vital, size, investmentId, initiativeId, deadline, excludeFromFamily }) => {
-    const task = await createTask({ title, notes, vital, size, investmentId, initiativeId, deadline, excludeFromFamily });
+  async ({ title, notes, vital, size, investmentId, initiativeId, deadline, recurrence, usual_time, excludeFromFamily }) => {
+    const usualTime = parseUsualTime(usual_time);
+    const task = await createTask({ title, notes, vital, size, investmentId, initiativeId, deadline, recurrence, usualTime, excludeFromFamily });
     return {
-      content: [{ type: 'text', text: JSON.stringify(task, null, 2) }],
+      content: [{ type: 'text', text: formatTaskJson(task) }],
     };
   }
 );
@@ -201,7 +236,7 @@ server.tool(
         type: 'text',
         text: inbox.length === 0
           ? 'Inbox is empty — nothing to triage.'
-          : `${inbox.length} task(s) in inbox:\n\n${inbox.map((t, i) => `${i + 1}. "${t.title}"${t.notes ? ` — ${t.notes}` : ''} [id: ${t.id}]`).join('\n')}`,
+          : `${inbox.length} task(s) in inbox:\n\n${inbox.map((t, i) => `${i + 1}. "${t.title}"${usualTimeLabel(t)}${t.notes ? ` — ${t.notes}` : ''} [id: ${t.id}]`).join('\n')}`,
       }],
     };
   }
@@ -227,7 +262,7 @@ server.tool(
       deadline: deadline ?? undefined,
     });
     return {
-      content: [{ type: 'text', text: `Triaged "${task.title}" — size: ${task.size}, vital: ${task.vital}${task.investmentId ? ' [investment-linked]' : ''}.` }],
+      content: [{ type: 'text', text: `Triaged "${task.title}" — size: ${task.size}, vital: ${task.vital}${task.investmentId ? ' [investment-linked]' : ''}${usualTimeLabel(task)}.` }],
     };
   }
 );
@@ -262,6 +297,7 @@ server.tool(
       + ` [${task.size || 'unsized'}/${task.status}]`
       + `${task.vital === true ? ' [vital]' : ''}`
       + `${task.deadline ? ` (due ${task.deadline.slice(0, 10)})` : ''}`
+      + usualTimeLabel(task)
       + `${task.investmentId ? ' [investment-linked]' : ''}`
       + `${task.notes ? `\n   Notes: ${task.notes}` : ''}`
     )).join('\n');
@@ -281,7 +317,7 @@ server.tool(
   async ({ taskId }) => {
     const task = await getTask(taskId);
     return {
-      content: [{ type: 'text', text: JSON.stringify(task, null, 2) }],
+      content: [{ type: 'text', text: formatTaskJson(task) }],
     };
   }
 );
@@ -299,10 +335,12 @@ server.tool(
     investmentId: z.string().nullable().optional().describe('Investment link; null to clear'),
     initiativeId: z.string().nullable().optional().describe('Initiative link; null to clear'),
     deadline: z.string().nullable().optional().describe('ISO date deadline; null to clear'),
+    recurrence: recurrenceSchema,
+    usual_time: usualTimeSchema,
     sortOrder: z.number().optional().describe('New sort order value'),
     excludeFromFamily: z.boolean().optional().describe('True to make private in a family investment; false to share'),
   },
-  async ({ taskId, title, notes, vital, size, status, investmentId, initiativeId, deadline, sortOrder, excludeFromFamily }) => {
+  async ({ taskId, title, notes, vital, size, status, investmentId, initiativeId, deadline, recurrence, usual_time, sortOrder, excludeFromFamily }) => {
     const updates: Record<string, any> = {};
 
     if (title !== undefined) updates.title = title;
@@ -313,6 +351,8 @@ server.tool(
     if (investmentId !== undefined) updates.investmentId = investmentId;
     if (initiativeId !== undefined) updates.initiativeId = initiativeId;
     if (deadline !== undefined) updates.deadline = deadline;
+    if (recurrence !== undefined) updates.recurrence = recurrence;
+    if (usual_time !== undefined) updates.usualTime = parseUsualTime(usual_time);
     if (sortOrder !== undefined) updates.sortOrder = sortOrder;
     if (excludeFromFamily !== undefined) updates.excludeFromFamily = excludeFromFamily;
 
@@ -324,7 +364,7 @@ server.tool(
 
     const task = await updateTask(taskId, updates);
     return {
-      content: [{ type: 'text', text: JSON.stringify(task, null, 2) }],
+      content: [{ type: 'text', text: formatTaskJson(task) }],
     };
   }
 );
@@ -353,9 +393,9 @@ server.tool(
   },
   async ({ taskId }) => {
     const result = await completeTask(taskId);
-    let msg = `Completed: "${result.completed.title}"`;
+    let msg = `Completed: "${result.completed.title}"${usualTimeLabel(result.completed)}`;
     if (result.nextOccurrence) {
-      msg += `\nNext occurrence created: "${result.nextOccurrence.title}" (due ${result.nextOccurrence.deadline || 'no deadline'})`;
+      msg += `\nNext occurrence created: "${result.nextOccurrence.title}" (due ${result.nextOccurrence.deadline || 'no deadline'})${usualTimeLabel(result.nextOccurrence)}`;
     }
     return { content: [{ type: 'text', text: msg }] };
   }
@@ -369,7 +409,7 @@ server.tool(
   },
   async ({ taskId }) => {
     const task = await iceboxTask(taskId);
-    return { content: [{ type: 'text', text: `Iceboxed: "${task.title}"` }] };
+    return { content: [{ type: 'text', text: `Iceboxed: "${task.title}"${usualTimeLabel(task)}` }] };
   }
 );
 
@@ -543,7 +583,7 @@ server.tool(
       text += `\nOther (${other.length}):\n${formatTaskList(other)}`;
     }
     if (inbox.length > 0) {
-      text += `\nInbox (${inbox.length}):\n${inbox.map(t => `  • "${t.title}" [id: ${t.id}]`).join('\n')}\n`;
+      text += `\nInbox (${inbox.length}):\n${inbox.map(t => `  • "${t.title}"${usualTimeLabel(t)} [id: ${t.id}]`).join('\n')}\n`;
     }
     if (activeTasks.length === 0) {
       text += '\nNo active tasks.\n';
@@ -552,7 +592,7 @@ server.tool(
     if (completedTasks.length > 0) {
       text += `\n## Completed Tasks (${completedTasks.length})\n`;
       text += completedTasks.map(t =>
-        `  ✓ "${t.title}"${t.completedAt ? ` (${new Date(t.completedAt).toLocaleDateString()})` : ''}`
+        `  ✓ "${t.title}"${t.completedAt ? ` (${new Date(t.completedAt).toLocaleDateString()})` : ''}${usualTimeLabel(t)}`
       ).join('\n') + '\n';
     }
 
@@ -763,21 +803,21 @@ server.tool(
     const untriaged = activeTasks.filter(t => t.size == null || t.vital == null);
 
     text += `Active vital (${vital.length}):\n`;
-    vital.forEach(t => { text += `  • "${t.title}" [${t.size}]${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    vital.forEach(t => { text += `  • "${t.title}" [${t.size}]${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
     text += `\nActive other (${otherSized.length}):\n`;
-    otherSized.forEach(t => { text += `  • "${t.title}" [${t.size}]${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    otherSized.forEach(t => { text += `  • "${t.title}" [${t.size}]${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
     if (untriaged.length > 0) {
       text += `\nUntriaged (${untriaged.length}):\n`;
-      untriaged.forEach(t => { text += `  • "${t.title}" [id: ${t.id}]\n`; });
+      untriaged.forEach(t => { text += `  • "${t.title}"${usualTimeLabel(t)} [id: ${t.id}]\n`; });
     }
 
     if (completedTasks.length > 0) {
       text += `\nCompleted (${completedTasks.length}):\n`;
-      completedTasks.forEach(t => { text += `  ✓ "${t.title}"\n`; });
+      completedTasks.forEach(t => { text += `  ✓ "${t.title}"${usualTimeLabel(t)}\n`; });
     }
     if (iceboxedTasks.length > 0) {
       text += `\nIceboxed (${iceboxedTasks.length}):\n`;
-      iceboxedTasks.forEach(t => { text += `  ❄ "${t.title}"\n`; });
+      iceboxedTasks.forEach(t => { text += `  ❄ "${t.title}"${usualTimeLabel(t)}\n`; });
     }
 
     text += `\n---\n\nBased on the investment document, initiatives, and task history above, suggest next tasks with sizes (S/M/L) and whether each is vital. If the work is substantial enough for a new initiative, suggest that too. Present for the user to approve, then use add_task (or create_initiative + add_task) to create the approved ones.`;
@@ -788,18 +828,42 @@ server.tool(
 
 // ─── Helpers ─────────────────────────────────────────────────
 
-function formatTaskList(tasks: { title: string; id: string; size: string | null; vital: boolean | null; deadline: string | null; sortOrder: number }[]): string {
+function formatUsualTime(usualTime: UsualTime) {
+  const startMinute = Math.min(Math.round(usualTime.startHour * 60), 23 * 60 + 59);
+  const hours = String(Math.floor(startMinute / 60)).padStart(2, '0');
+  const minutes = String(startMinute % 60).padStart(2, '0');
+  return {
+    start: `${hours}:${minutes}`,
+    duration_minutes: Number((usualTime.duration * 60).toPrecision(15)),
+  };
+}
+
+function formatTaskJson(task: Task): string {
+  return JSON.stringify({
+    ...task,
+    usualTime: task.usualTime ? formatUsualTime(task.usualTime) : null,
+  }, null, 2);
+}
+
+function usualTimeLabel(task: Pick<Task, 'usualTime'>): string {
+  if (!task.usualTime) return '';
+  const { start, duration_minutes } = formatUsualTime(task.usualTime);
+  return ` [usual time: ${start}, ${duration_minutes} min]`;
+}
+
+function formatTaskList(tasks: Task[]): string {
   return tasks.map(t => {
     let line = `  • "${t.title}" [${t.size || '?'}]`;
     if (t.vital === true) line += ' [vital]';
     if (t.deadline) line += ` (due ${t.deadline.slice(0, 10)})`;
+    line += usualTimeLabel(t);
     line += ` [id: ${t.id}]`;
     return line;
   }).join('\n') + '\n';
 }
 
 function formatGroupedByInvestment(
-  tasks: { title: string; id: string; size: string | null; vital: boolean | null; deadline: string | null; sortOrder: number; investmentId: string | null }[],
+  tasks: Task[],
   investments: { id: string; name: string }[],
   investmentById: Map<string, { name: string }>,
 ): string {

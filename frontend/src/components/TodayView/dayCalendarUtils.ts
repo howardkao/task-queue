@@ -10,6 +10,28 @@ export function isPlacedTaskEventType(type: CalEvent['type']): boolean {
   return type === 'vital' || type === 'task';
 }
 
+/** Placed tasks the user can drag, resize or remove; projected routine occurrences are not. */
+export function isMovableTaskEvent(event: CalEvent): boolean {
+  return isPlacedTaskEventType(event.type) && event.routine !== 'projected';
+}
+
+/**
+ * Flags routine occurrences that overlap a real calendar event on the same day. The flag is
+ * information only: the routine stays where it is until the user moves it.
+ */
+export function markRoutineConflicts(events: CalEvent[]): CalEvent[] {
+  const blockers = events.filter(
+    (e) => !e.allDay && !e.background && e.busy !== false && !isPlacedTaskEventType(e.type) && e.duration > 0,
+  );
+  if (blockers.length === 0) return events;
+  return events.map((e) => {
+    if (!e.routine || e.allDay) return e;
+    const end = e.startHour + e.duration;
+    const hit = blockers.find((b) => b.startHour < end && e.startHour < b.startHour + b.duration);
+    return hit ? { ...e, conflictWith: hit.title } : e;
+  });
+}
+
 export function externalCalendarChrome(event: CalEvent) {
   if (isPlacedTaskEventType(event.type)) return null;
   return getCalendarEventChrome(event.color);

@@ -11,6 +11,7 @@ import {
   useCompleteTask,
   useIceboxTask,
   useDueSoonTasks,
+  useRoutineTasks,
   isOverdueOrDueToday,
   type PlannerScope,
 } from '../../hooks/useTasks';
@@ -38,6 +39,8 @@ import {
   isCalendarScrollAtPastLimit,
 } from '../../calendar/calendarLimits';
 import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
+import { markRoutineConflicts } from './dayCalendarUtils';
+import { deadlineDayKey, projectOccurrences } from '@task-queue/shared';
 import {
   calendarEventTypeForTask,
   icalToCalEvents,
@@ -143,6 +146,9 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
   const scopedOtherTasks = useMemo(() => scopedTasks(otherTasks), [scopedTasks, otherTasks]);
   const scopedInboxTasks = useMemo(() => scopedTasks(inboxTasks), [scopedTasks, inboxTasks]);
   const allSizedTasks = useMemo(() => [...scopedVitalTasks, ...scopedOtherTasks], [scopedVitalTasks, scopedOtherTasks]);
+  const allRoutineTasks = useRoutineTasks();
+  const routineTasks = useMemo(() => scopedTasks(allRoutineTasks), [scopedTasks, allRoutineTasks]);
+  const routineTaskIds = useMemo(() => new Set(routineTasks.map((t) => t.id)), [routineTasks]);
 
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
     const saved = readPlannerStorage(plannerScope, 'sidebarMode');
@@ -286,22 +292,23 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
   // Derived map for easy lookup
   const placedTasksMap = useMemo(() => {
     const map: Record<string, { date: string; startHour: number; duration: number }> = {};
-    [...allSizedTasks, ...dueSoonTasks].forEach(t => {
+    [...allSizedTasks, ...dueSoonTasks, ...routineTasks].forEach(t => {
       if (t.placement) {
         map[t.id] = t.placement;
       }
     });
     return map;
-  }, [allSizedTasks, dueSoonTasks]);
+  }, [allSizedTasks, dueSoonTasks, routineTasks]);
 
   const schedulableCalendarTasks = useMemo(() => {
     const fromDueSoon = dueSoonTasks.filter(t => t.size != null);
     const byId = new Map<string, Task>();
-    for (const t of [...allSizedTasks, ...fromDueSoon]) {
+    // Routines show at their usual time whether or not they have been sized.
+    for (const t of [...allSizedTasks, ...fromDueSoon, ...routineTasks]) {
       byId.set(t.id, t);
     }
     return [...byId.values()];
-  }, [allSizedTasks, dueSoonTasks]);
+  }, [allSizedTasks, dueSoonTasks, routineTasks]);
 
   const calendarQuery = useEventsForRange(dateKeys[0], Math.max(dateKeys.length, 1), shouldBustCache);
   const apiConfigured = calendarQuery.isConfigured;
@@ -396,6 +403,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
             duration: task.placement.duration,
             type: calType,
             investmentName: investments.find(i => i.id === task.investmentId)?.name,
+            ...(routineTaskIds.has(task.id) ? { routine: 'current' as const, taskId: task.id } : {}),
           });
         } else if (!isMobile && !task.placement && dateKey === todayKey && isOverdueOrDueToday(task.deadline)) {
           events.push({
@@ -410,9 +418,28 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
         }
       }
 
-      return events;
+      // Upcoming routine occurrences that have no task yet: drawn dashed at the usual time.
+      const lastDateKey = dateKeys[dateKeys.length - 1];
+      for (const task of routineTasks) {
+        const occurrenceKey = deadlineDayKey(task.deadline);
+        if (!occurrenceKey || !task.usualTime || dateKey <= occurrenceKey) continue;
+        if (!projectOccurrences(task.recurrence, occurrenceKey, lastDateKey).includes(dateKey)) continue;
+        if (task.placement?.date === dateKey) continue;
+        events.push({
+          id: `routine-${task.id}-${dateKey}`,
+          title: task.title,
+          startHour: task.usualTime.startHour,
+          duration: task.usualTime.duration,
+          type: calendarEventTypeForTask(task),
+          routine: 'projected',
+          taskId: task.id,
+          investmentName: investments.find(i => i.id === task.investmentId)?.name,
+        });
+      }
+
+      return markRoutineConflicts(events);
     });
-  }, [dateKeys, calendarQuery.data, visibleFeedIds, backgroundFeedIds, schedulableCalendarTasks, todayKey, placedTaskDragPreview, isMobile]);
+  }, [dateKeys, calendarQuery.data, visibleFeedIds, backgroundFeedIds, schedulableCalendarTasks, routineTasks, routineTaskIds, todayKey, placedTaskDragPreview, isMobile]);
 
   // Minute tick for the "Now" bar.
   const [nowTick, setNowTick] = useState(() => new Date());

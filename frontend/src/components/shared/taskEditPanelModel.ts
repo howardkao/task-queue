@@ -1,4 +1,4 @@
-import type { Task, RecurrenceRule, Classification, Priority, TaskSize } from '../../types';
+import type { Task, RecurrenceRule, Classification, Priority, TaskSize, UsualTime } from '../../types';
 
 export const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const DAY_LABELS: Record<string, string> = {
@@ -113,6 +113,7 @@ export interface EditableTaskState {
   projectId: string | null;
   deadline: string | null;
   recurrence: RecurrenceRule | null;
+  usualTime: UsualTime | null;
   responsibleUids: string[];
   excludeFromFamily: boolean;
   familyPinned: boolean;
@@ -135,6 +136,7 @@ export function buildEditableState(task: Task): EditableTaskState {
     projectId: task.projectId || null,
     deadline: deadlineStr,
     recurrence,
+    usualTime: task.usualTime ?? null,
     responsibleUids: task.responsibleUids,
     excludeFromFamily: task.excludeFromFamily,
     familyPinned: task.familyPinned,
@@ -143,4 +145,33 @@ export function buildEditableState(task: Task): EditableTaskState {
     investmentId: task.investmentId,
     initiativeId: task.initiativeId,
   };
+}
+
+export const USUAL_DURATION_OPTIONS_MIN = [15, 30, 45, 60, 90, 120, 180] as const;
+
+/** 'HH:MM' for a time input, or '' when there is no usual time. */
+export function usualStartToInput(usualTime: UsualTime | null | undefined): string {
+  if (!usualTime) return '';
+  const totalMin = Math.round(usualTime.startHour * 60);
+  return `${String(Math.floor(totalMin / 60)).padStart(2, '0')}:${String(totalMin % 60).padStart(2, '0')}`;
+}
+
+export function inputsToUsualTime(start: string, durationMin: number): UsualTime | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(start);
+  if (!m) return null;
+  const startHour = Number(m[1]) + Number(m[2]) / 60;
+  const duration = durationMin / 60;
+  if (startHour < 0 || startHour >= 24 || duration <= 0) return null;
+  return { startHour, duration: Math.min(duration, 24 - startHour) };
+}
+
+export function usualTimeEquals(a: UsualTime | null, b: UsualTime | null): boolean {
+  if (!a || !b) return a === b;
+  return a.startHour === b.startHour && a.duration === b.duration;
+}
+
+export function formatUsualDuration(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = min / 60;
+  return `${h} hr`;
 }

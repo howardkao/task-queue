@@ -1,4 +1,4 @@
-import type { RecurrenceRule } from '@task-queue/shared';
+import type { RecurrenceRule, UsualTime } from '@task-queue/shared';
 
 /**
  * Timestamp shapes from Firestore reads, optimistic writes, or normalized strings.
@@ -33,7 +33,7 @@ export type ProjectStatus = 'active' | 'on_hold';
 export type TaskSize = 'S' | 'M' | 'L';
 export type InvestmentStatus = 'active' | 'on_hold' | 'completed';
 
-export type { RecurrenceRule };
+export type { RecurrenceRule, UsualTime };
 
 export interface Task {
   id: string;
@@ -58,6 +58,13 @@ export interface Task {
     startHour: number;  // e.g. 9.5
     duration: number;   // in hours
   } | null;
+  /**
+   * Usual time of day for a recurring task. With a date-based recurrence and a deadline
+   * it makes the task a routine: each occurrence is placed on the planner at this time.
+   */
+  usualTime?: UsualTime | null;
+  /** Routine occurrence dates (YYYY-MM-DD) that passed without completion. */
+  skippedOccurrences?: string[];
   completedAt: FirestoreTimestampLike | null;
   lastOccurrenceCompletedAt?: FirestoreTimestampLike | null;
   createdAt: FirestoreTimestampLike;

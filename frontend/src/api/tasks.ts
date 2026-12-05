@@ -11,12 +11,26 @@ import {
   Timestamp,
   serverTimestamp,
   writeBatch,
+  runTransaction,
   type DocumentData,
   type QueryConstraint,
 } from 'firebase/firestore';
-import { calculateNextOccurrence, ORDERED_CLASSIFICATIONS, sortTasksForList } from '@task-queue/shared';
+import {
+  calculateNextOccurrence,
+  dayKeyToDeadline,
+  deadlineDayKey,
+  isRoutineRule,
+  localDayKey,
+  nextOccurrenceDayKey,
+  normalizeUsualTime,
+  ORDERED_CLASSIFICATIONS,
+  placementAfterRoutineEdit,
+  rollRoutineForward,
+  routinePlacement,
+  sortTasksForList,
+} from '@task-queue/shared';
 import { auth, db } from '../firebase';
-import type { Task, Classification, TaskSize, RecurrenceRule, FirestoreTimestampLike } from '../types';
+import type { Task, Classification, TaskSize, RecurrenceRule, FirestoreTimestampLike, UsualTime } from '../types';
 import { addLogEntry } from './activityLog';
 import { firestoreTimeToMs } from '../lib/firestoreTime';
 import { ensureUserHousehold } from './household';
@@ -111,6 +125,10 @@ function toTask(id: string, data: DocumentData): Task {
     sortOrderFamily,
     sortOrderByAssignee,
     placement: data.placement || null,
+    usualTime: normalizeUsualTime(data.usualTime),
+    skippedOccurrences: Array.isArray(data.skippedOccurrences)
+      ? data.skippedOccurrences.filter((d: unknown): d is string => typeof d === 'string')
+      : [],
     completedAt: data.completedAt || null,
     lastOccurrenceCompletedAt: data.lastOccurrenceCompletedAt || null,
     createdAt: data.createdAt,
@@ -139,6 +157,9 @@ export async function createTask(data: {
   projectId?: string;
   recurrence?: RecurrenceRule | null;
   lastOccurrenceCompletedAt?: FirestoreTimestampLike | null;
+  usualTime?: UsualTime | null;
+  placement?: Task['placement'];
+  skippedOccurrences?: string[];
   assigneeUids?: string[];
   excludeFromFamily?: boolean;
   familyPinned?: boolean;
@@ -213,6 +234,9 @@ export async function createTask(data: {
     deadline: data.deadline ? Timestamp.fromDate(new Date(data.deadline)) : null,
     recurrence: data.recurrence || null,
     lastOccurrenceCompletedAt: data.lastOccurrenceCompletedAt || null,
+    usualTime: normalizeUsualTime(data.usualTime),
+    ...(data.placement ? { placement: data.placement } : {}),
+    ...(data.skippedOccurrences?.length ? { skippedOccurrences: data.skippedOccurrences } : {}),
     creatorUid: user.uid,
     ownerUid: user.uid,
     householdId,
@@ -316,6 +340,23 @@ export async function updateTask(id: string, data: Partial<Task>): Promise<Task>
       );
     } else {
       updates.recurrence = null;
+    }
+  }
+  if (data.usualTime !== undefined) updates.usualTime = normalizeUsualTime(data.usualTime);
+  if (data.placement === undefined && (data.usualTime !== undefined || data.deadline !== undefined || data.recurrence !== undefined)) {
+    // A routine occurrence follows its usual slot when its time, date or rule changes,
+    // unless it was moved to another day on purpose.
+    const usualTime = data.usualTime !== undefined ? normalizeUsualTime(data.usualTime) : currentTask.usualTime ?? null;
+    const recurrence = data.recurrence !== undefined ? data.recurrence : currentTask.recurrence;
+    const deadline = data.deadline !== undefined ? data.deadline : currentTask.deadline;
+    if (isRoutineRule(recurrence)) {
+      const placement = placementAfterRoutineEdit({
+        previousDayKey: deadlineDayKey(currentTask.deadline),
+        nextDayKey: deadlineDayKey(deadline),
+        usualTime,
+        placement: currentTask.placement,
+      });
+      if (placement !== undefined) updates.placement = placement;
     }
   }
   const nextInvestmentId = data.investmentId !== undefined ? data.investmentId : currentTask.investmentId;
@@ -426,7 +467,8 @@ export async function completeTask(id: string): Promise<{ completed: Task; nextO
 
   let nextOccurrence: Task | null = null;
   if (task.recurrence) {
-    const nextDeadline = calculateNextOccurrence(task.recurrence, task.deadline);
+    const routine = nextRoutineOccurrence(task);
+    const nextDeadline = routine ? dayKeyToDeadline(routine.dayKey) : calculateNextOccurrence(task.recurrence, task.deadline);
     nextOccurrence = await createTask({
       title: task.title,
       notes: task.notes,
@@ -436,6 +478,13 @@ export async function completeTask(id: string): Promise<{ completed: Task; nextO
       projectId: task.projectId || undefined,
       recurrence: task.recurrence,
       lastOccurrenceCompletedAt: now,
+      usualTime: task.usualTime ?? null,
+      ...(routine && task.usualTime
+        ? {
+            placement: routinePlacement(routine.dayKey, task.usualTime),
+            skippedOccurrences: routine.skippedOccurrences,
+          }
+        : {}),
       assigneeUids: task.responsibleUids,
       excludeFromFamily: task.excludeFromFamily,
       familyPinned: task.familyPinned,
@@ -447,6 +496,59 @@ export async function completeTask(id: string): Promise<{ completed: Task; nextO
   }
 
   return { completed: { ...task, status: 'completed', completedAt: now.toDate().toISOString() }, nextOccurrence };
+}
+
+const MAX_SKIPPED_OCCURRENCES = 50;
+
+export function isRoutineTask(task: Task): boolean {
+  return isRoutineRule(task.recurrence) && !!task.usualTime && !!deadlineDayKey(task.deadline);
+}
+
+/** Where a routine goes after this occurrence is completed: the next date on or after today. */
+function nextRoutineOccurrence(task: Task): { dayKey: string; skippedOccurrences: string[] } | null {
+  if (!isRoutineTask(task)) return null;
+  const next = nextOccurrenceDayKey(task.recurrence, deadlineDayKey(task.deadline)!);
+  if (!next) return null;
+  const today = localDayKey(new Date());
+  const rolled = rollRoutineForward(task.recurrence, next, null, today);
+  const skipped = [...(task.skippedOccurrences ?? []), ...(rolled?.skipped ?? [])];
+  return { dayKey: rolled?.dayKey ?? next, skippedOccurrences: skipped.slice(-MAX_SKIPPED_OCCURRENCES) };
+}
+
+/**
+ * Routine occurrences whose day has passed without completion are skipped: each rolls
+ * forward to its next date on or after today, at its usual time, and records the missed
+ * dates. There is no backlog of missed sessions. Safe to call repeatedly and from more
+ * than one device: each roll re-reads the task in a transaction.
+ */
+export async function rollRoutinesForward(tasks: Task[], today = localDayKey(new Date())): Promise<number> {
+  requireUser();
+  const due = tasks.filter((task) => {
+    if (task.status !== 'active' || !isRoutineTask(task)) return false;
+    return !!rollRoutineForward(task.recurrence, deadlineDayKey(task.deadline)!, task.placement?.date, today);
+  });
+  let rolled = 0;
+  for (const candidate of due) {
+    const ref = doc(tasksRef, candidate.id);
+    const didRoll = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return false;
+      const task = toTask(snap.id, snap.data());
+      if (task.status !== 'active' || !isRoutineTask(task) || !task.usualTime) return false;
+      const result = rollRoutineForward(task.recurrence, deadlineDayKey(task.deadline)!, task.placement?.date, today);
+      if (!result) return false;
+      const skipped = [...(task.skippedOccurrences ?? []), ...result.skipped].slice(-MAX_SKIPPED_OCCURRENCES);
+      tx.update(ref, {
+        deadline: Timestamp.fromDate(new Date(dayKeyToDeadline(result.dayKey))),
+        placement: routinePlacement(result.dayKey, task.usualTime),
+        skippedOccurrences: skipped,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+    if (didRoll) rolled++;
+  }
+  return rolled;
 }
 
 export async function iceboxTask(id: string): Promise<Task> {

@@ -400,6 +400,11 @@ TaskEditPanel
     startHour: number;                     // e.g. 9.5 for 9:30
     duration: number;                      // hours
   } | null;
+  usualTime: {                             // Optional usual time of day; makes a recurring task a routine
+    startHour: number;                     // e.g. 9.5 for 9:30
+    duration: number;                      // hours
+  } | null;
+  skippedOccurrences: string[];            // Routine dates (YYYY-MM-DD) that passed without completion
   completedAt: Timestamp | null;           // Set on completion via serverTimestamp()
   lastOccurrenceCompletedAt: Timestamp | null; // Used by recurrence / completion flows when applicable
   createdAt: Timestamp;                    // serverTimestamp()
@@ -427,7 +432,18 @@ interface RecurrenceRule {
 - `periodically` — N days after completion (not from deadline), interval 1–30
 - `custom` — weekly or monthly with configurable interval 1–26, optional day picker for weekly
 
-**On completion:** `completeTask()` auto-generates the next occurrence with the same title, notes, classification, project, and recurrence. `periodically` uses completion date as base; all others use the current deadline as base.
+**On completion:** `completeTask()` auto-generates the next occurrence with the same title, notes, classification, project, and recurrence. `periodically` uses completion date as base; all others use the current deadline as base. Date-only deadlines (stored as UTC midnight) step by calendar date, so a weekly Tuesday task stays on Tuesday in every time zone.
+
+#### Routines
+
+A routine is a recurring task with a date-based rule (anything but `periodically`), a deadline (the current occurrence's date), and a `usualTime`. It is how the ideal schedule's movable items (a coach session, exercise blocks) live in Task Queue; the kinds of time themselves (Creative, Admin) stay background zones.
+
+- Each occurrence is one task document, placed on the planner at its usual time on its date. Dragging it changes only that occurrence's `placement`.
+- Completing it creates the next occurrence on or after today, already placed.
+- An occurrence whose date (and the day it was moved to, if later) passes without completion is skipped: the same document rolls forward to its next date and appends the missed dates to `skippedOccurrences`. There is no backlog of missed sessions. The planner runs the roll (`rollRoutinesForward`, in a transaction per task).
+- Upcoming occurrences beyond the current one are drawn dashed at the usual time and cannot be moved until they become the current occurrence.
+- A routine that overlaps a timed calendar event is flagged ("Overlaps …") but never moved.
+- Logic lives in `packages/shared/src/routine.ts`; the app and MCP server (`usual_time` on `add_task` / `update_task`) both use it.
 
 #### `projects`
 ```typescript

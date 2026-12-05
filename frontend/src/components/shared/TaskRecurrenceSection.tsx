@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils';
 import {
   ALL_DAYS,
   DAY_LABELS,
+  USUAL_DURATION_OPTIONS_MIN,
+  formatUsualDuration,
   type RecurrenceMode,
 } from './taskEditPanelModel';
 
@@ -22,6 +24,11 @@ interface TaskRecurrenceSectionProps {
   onCustomUnitChange: (u: 'weekly' | 'monthly') => void;
   customDays: string[];
   onToggleCustomDay: (day: string) => void;
+  /** 'HH:MM' or '' for none. Offered for date-based recurrence only. */
+  usualStart: string;
+  onUsualStartChange: (start: string) => void;
+  usualDurationMin: number;
+  onUsualDurationChange: (min: number) => void;
 }
 
 export function TaskRecurrenceSection({
@@ -40,7 +47,14 @@ export function TaskRecurrenceSection({
   onCustomUnitChange,
   customDays,
   onToggleCustomDay,
+  usualStart,
+  onUsualStartChange,
+  usualDurationMin,
+  onUsualDurationChange,
 }: TaskRecurrenceSectionProps) {
+  const durationOptions: number[] = USUAL_DURATION_OPTIONS_MIN.includes(usualDurationMin as never)
+    ? [...USUAL_DURATION_OPTIONS_MIN]
+    : [...USUAL_DURATION_OPTIONS_MIN, usualDurationMin].sort((a, b) => a - b);
   return (
     <div className="mb-4">
       <label className="block text-[11px] font-medium text-foreground mb-2">
@@ -178,6 +192,58 @@ export function TaskRecurrenceSection({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {recMode !== '' && recMode !== 'periodically' && (
+        <div className="mt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-foreground">Usual time</span>
+            <input
+              type="time"
+              step={900}
+              value={usualStart}
+              onChange={(e) => onUsualStartChange(e.target.value)}
+              aria-label="Usual start time"
+              className={cn(
+                'h-8 px-2 text-[13px] rounded-md',
+                'bg-card border border-input text-foreground',
+                'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
+              )}
+            />
+            {usualStart && (
+              <>
+                <span className="text-[11px] text-foreground">for</span>
+                <select
+                  value={usualDurationMin}
+                  onChange={(e) => onUsualDurationChange(parseInt(e.target.value, 10))}
+                  aria-label="Usual duration"
+                  className={cn(
+                    'h-8 px-3 text-[13px] rounded-md appearance-none',
+                    'bg-card border border-input text-foreground',
+                    'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
+                  )}
+                >
+                  {durationOptions.map((min) => (
+                    <option key={min} value={min}>{formatUsualDuration(min)}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => onUsualStartChange('')}
+                  className="p-1.5 text-foreground/60 hover:text-foreground transition-colors"
+                  title="Remove usual time"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {usualStart
+              ? 'A routine: each occurrence is placed on your planner. Drag one to move just that day; a missed day is skipped.'
+              : 'Set a time to make this a routine that appears on your planner.'}
+          </p>
         </div>
       )}
     </div>

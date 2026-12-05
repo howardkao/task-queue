@@ -1,5 +1,18 @@
 export type { RecurrenceRule } from './recurrence.js';
 export { calculateNextOccurrence } from './recurrence.js';
+export type { UsualTime, RoutinePlacement, RoutineRollForward } from './routine.js';
+export {
+  normalizeUsualTime,
+  isRoutineRule,
+  deadlineDayKey,
+  dayKeyToDeadline,
+  localDayKey,
+  nextOccurrenceDayKey,
+  routinePlacement,
+  rollRoutineForward,
+  projectOccurrences,
+  placementAfterRoutineEdit,
+} from './routine.js';
 export { ORDERED_CLASSIFICATIONS, sortTasksForList } from './taskSort.js';
 export type { PlannedActivity, DayPlan, DayRetro, DayRevision, DailyPlanningRecord } from './dailyPlanning.js';
 export {

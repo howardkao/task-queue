@@ -16,9 +16,19 @@ import {
   formatHourMinute,
   formatTimeLabel,
   isPlacedTaskEventType,
+  isMovableTaskEvent,
   snapToGrid,
 } from './dayCalendarUtils';
 import { computeTimedEventOverlapLayout } from './dayCalendarOverlapLayout';
+
+/** Marks a routine occurrence that overlaps a calendar event. */
+const ROUTINE_CONFLICT_COLOR = '#C2410C';
+
+function routineTooltip(event: CalEvent): string | undefined {
+  if (!event.routine) return undefined;
+  const base = event.routine === 'projected' ? 'Upcoming routine (usual time)' : 'Routine: drag to move this occurrence only';
+  return event.conflictWith ? `${base}. Overlaps ${event.conflictWith}.` : base;
+}
 
 /** Right-hand column kept clear of events on days with background zones, so zone names stay readable. */
 const ZONE_LABEL_RAIL_PX = 64;
@@ -591,6 +601,10 @@ export function DayCalendar({
       userSelect: 'none',
       touchAction: isActiveDrag ? 'none' : undefined,
       cursor: placed ? 'default' : 'pointer',
+      ...(event.routine === 'projected'
+        ? { background: 'rgba(255, 255, 255, 0.55)', border: '1px dashed #C9C2BA', boxShadow: 'none', opacity: 0.85 }
+        : {}),
+      ...(event.conflictWith ? { boxShadow: `inset 3px 0 0 ${ROUTINE_CONFLICT_COLOR}` } : {}),
     };
   };
 
@@ -877,16 +891,18 @@ export function DayCalendar({
           const extChrome = externalCalendarChrome(event);
           const taskChrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome() : null;
           const taskId = event.id.replace('task-', '');
+          const movable = isMovableTaskEvent(event);
           return (
           <div
             key={event.id}
-            data-calendar-task-id={isPlacedTaskEventType(event.type) ? event.id.replace('task-', '') : undefined}
+            data-calendar-task-id={movable ? taskId : undefined}
             style={getEventStyle(event)}
-            onPointerDown={isPlacedTaskEventType(event.type)
+            onPointerDown={movable
               ? (ev) => attachPlacedTimedPointerSession(ev, event.id, event)
               : undefined}
-            onContextMenu={isPlacedTaskEventType(event.type) ? (ev) => ev.preventDefault() : undefined}
+            onContextMenu={movable ? (ev) => ev.preventDefault() : undefined}
             onClick={(event.type === 'meeting' || event.type === 'personal') ? () => setSelectedEvent(event) : undefined}
+            title={routineTooltip(event)}
           >
             {isPlacedTaskEventType(event.type) ? (
               <>
@@ -895,9 +911,18 @@ export function DayCalendar({
                     <div style={{
                       ...calendarEventTitleStyle,
                       ...(taskChrome ? { color: taskChrome.titleColor } : {}),
-                    }}>{event.title}</div>
+                      ...(event.routine === 'projected' ? { color: '#8A8178' } : {}),
+                    }}>
+                      {event.routine && <span aria-label="Routine" style={{ marginRight: '4px', opacity: 0.7 }}>↻</span>}
+                      {event.title}
+                    </div>
+                    {event.conflictWith && (
+                      <div style={{ fontSize: '10px', color: ROUTINE_CONFLICT_COLOR, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        Overlaps {event.conflictWith}
+                      </div>
+                    )}
                   </div>
-                  {onTaskRemove && (
+                  {movable && onTaskRemove && (
                     <button
                       type="button"
                       onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
@@ -910,6 +935,7 @@ export function DayCalendar({
                     </button>
                   )}
                 </div>
+                {movable && (
                 <div
                   onPointerDown={(ev) => handleResizePointerDown(ev, event.id)}
                   style={{
@@ -933,6 +959,7 @@ export function DayCalendar({
                     background: '#E7E3DF',
                   }} />
                 </div>
+                )}
               </>
             ) : (
               <>
@@ -1025,7 +1052,7 @@ export function DayCalendar({
                         if (ev.type === 'meeting' || ev.type === 'personal') {
                           setSelectedEvent(ev);
                         } else if (isPlacedTaskEventType(ev.type)) {
-                          onPlacedTaskInList?.(ev.id.replace('task-', ''));
+                          onPlacedTaskInList?.(ev.taskId ?? ev.id.replace('task-', ''));
                         }
                       }}
                       style={{
@@ -1094,7 +1121,7 @@ export function DayCalendar({
                         if (ev.type === 'meeting' || ev.type === 'personal') {
                           setSelectedEvent(ev);
                         } else if (isPlacedTaskEventType(ev.type)) {
-                          onPlacedTaskInList?.(ev.id.replace('task-', ''));
+                          onPlacedTaskInList?.(ev.taskId ?? ev.id.replace('task-', ''));
                         }
                       }}
                       style={{

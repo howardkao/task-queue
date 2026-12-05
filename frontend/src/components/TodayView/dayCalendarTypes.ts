@@ -25,4 +25,13 @@ export interface CalEvent {
   rawEnd?: string;
   /** From a feed shown as background zones: drawn as a band behind events, not as an event. */
   background?: boolean;
+  /**
+   * Routine occurrences. `current` is the task's own placement and moves like any placed task;
+   * `projected` is an upcoming occurrence with no task yet, drawn dashed and not movable.
+   */
+  routine?: 'current' | 'projected';
+  /** The task behind a routine occurrence (projected events have no `task-` id). */
+  taskId?: string;
+  /** Title of a calendar event this routine occurrence overlaps. */
+  conflictWith?: string;
 }

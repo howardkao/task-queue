@@ -14,6 +14,9 @@ import {
   parseDeadline,
   recurrenceEquals,
   recurrenceToMode,
+  inputsToUsualTime,
+  usualStartToInput,
+  usualTimeEquals,
   type EditableTaskState,
   type RecurrenceMode,
 } from './taskEditPanelModel';
@@ -50,6 +53,10 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
   const [showNotes, setShowNotes] = useState(!!task.notes);
   const [showDeadline, setShowDeadline] = useState(!!task.deadline);
   const [showRecurrence, setShowRecurrence] = useState(!!normalizedRecurrence);
+  const [usualStart, setUsualStart] = useState(usualStartToInput(task.usualTime));
+  const [usualDurationMin, setUsualDurationMin] = useState(
+    task.usualTime ? Math.round(task.usualTime.duration * 60) : 60,
+  );
   const [responsibleUids, setResponsibleUids] = useState(task.responsibleUids);
   const [excludeFromFamily, setExcludeFromFamily] = useState(task.excludeFromFamily);
   const [familyPinned, setFamilyPinned] = useState(task.familyPinned);
@@ -164,6 +171,9 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
       projectId: projectId || null,
       deadline: deadlineStr,
       recurrence: buildRecurrence(),
+      usualTime: showRecurrence && recMode !== '' && recMode !== 'periodically'
+        ? inputsToUsualTime(usualStart, usualDurationMin)
+        : null,
       responsibleUids,
       excludeFromFamily,
       familyPinned,
@@ -182,6 +192,10 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     deadlineDate,
     deadlineTime,
     buildRecurrence,
+    showRecurrence,
+    recMode,
+    usualStart,
+    usualDurationMin,
     responsibleUids,
     excludeFromFamily,
     familyPinned,
@@ -201,6 +215,7 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     if (current.projectId !== saved.projectId) data.projectId = current.projectId;
     if (current.deadline !== saved.deadline) data.deadline = current.deadline;
     if (!recurrenceEquals(current.recurrence, saved.recurrence)) data.recurrence = current.recurrence;
+    if (!usualTimeEquals(current.usualTime, saved.usualTime)) data.usualTime = current.usualTime;
     if (JSON.stringify(current.responsibleUids) !== JSON.stringify(saved.responsibleUids)) data.responsibleUids = current.responsibleUids;
     if (current.excludeFromFamily !== saved.excludeFromFamily) data.excludeFromFamily = current.excludeFromFamily;
     if (current.familyPinned !== saved.familyPinned) data.familyPinned = current.familyPinned;
@@ -263,6 +278,8 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     setShowNotes(!!task.notes);
     setShowDeadline(!!task.deadline);
     setShowRecurrence(!!normalizedRecurrence);
+    setUsualStart(usualStartToInput(task.usualTime));
+    setUsualDurationMin(task.usualTime ? Math.round(task.usualTime.duration * 60) : 60);
     setResponsibleUids(task.responsibleUids);
     setExcludeFromFamily(task.excludeFromFamily);
     setFamilyPinned(task.familyPinned);
@@ -676,6 +693,10 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
           onCustomUnitChange={setCustomUnit}
           customDays={customDays}
           onToggleCustomDay={(day) => toggleDay(day, customDays, setCustomDays)}
+          usualStart={usualStart}
+          onUsualStartChange={setUsualStart}
+          usualDurationMin={usualDurationMin}
+          onUsualDurationChange={setUsualDurationMin}
         />
       )}
 

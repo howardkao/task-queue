@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { requestComplete } from '../lib/pendingComplete';
 import {
@@ -9,8 +9,11 @@ import {
   iceboxTask,
   reorderTasks,
   deleteTask,
+  isRoutineTask,
+  rollRoutinesForward,
   type TaskReorderContext,
 } from '../api/tasks';
+import { localDayKey } from '@task-queue/shared';
 import { useInvestments } from './useInvestments';
 import { useAuth } from './useAuth';
 import type { Classification, Task, TaskSize, RecurrenceRule, PlannerScope } from '../types';
@@ -290,6 +293,31 @@ function filterTasksByPlannerScope(
   return tasks.filter((task) =>
     isTaskVisibleInFamily(task, task.investmentId ? investmentById.get(task.investmentId) : undefined),
   );
+}
+
+/**
+ * Active routines (recurring tasks with a usual time). Occurrences whose day has passed
+ * roll forward to their next date once per day per device; see `rollRoutinesForward`.
+ */
+export function useRoutineTasks(): Task[] {
+  const qc = useQueryClient();
+  const { data: allTasks = [] } = useTasks({ status: 'active' });
+  const routines = useMemo(() => allTasks.filter(isRoutineTask), [allTasks]);
+  const today = localDayKey(new Date());
+  const attempted = useRef(new Set<string>());
+
+  useEffect(() => {
+    const pending = routines.filter((task) => !attempted.current.has(`${today}:${task.id}:${task.deadline}`));
+    if (pending.length === 0) return;
+    for (const task of pending) attempted.current.add(`${today}:${task.id}:${task.deadline}`);
+    rollRoutinesForward(pending, today)
+      .then((rolled) => {
+        if (rolled > 0) qc.invalidateQueries({ queryKey: ['tasks'] });
+      })
+      .catch((err) => console.warn('Could not roll routines forward', err));
+  }, [routines, today, qc]);
+
+  return routines;
 }
 
 export function useDueSoonTasks(scope: PlannerScope = 'me') {

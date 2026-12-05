@@ -7,6 +7,10 @@ export interface RecurrenceRule {
   periodUnit?: 'hours' | 'days' | 'weeks';
 }
 
+import { dayKeyToDeadline, nextOccurrenceDayKey } from './routine.js';
+
+const DATE_ONLY_DEADLINE = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.000)?Z)?$/;
+
 const DAY_INDEX: Record<string, number> = {
   sun: 0,
   mon: 1,
@@ -41,6 +45,14 @@ export function calculateNextOccurrence(
   currentDeadline: string | null,
 ): string | null {
   if (!recurrence || !recurrence.freq) return null;
+
+  // Date-only deadlines are stored as UTC midnight. Local-time arithmetic on them drifts a
+  // day west of UTC (a Tuesday deadline reads as Monday afternoon), so step by calendar date.
+  const dateOnly = currentDeadline ? DATE_ONLY_DEADLINE.exec(currentDeadline.trim()) : null;
+  if (dateOnly && recurrence.freq !== 'periodically') {
+    const next = nextOccurrenceDayKey(recurrence, dateOnly[1]);
+    if (next) return dayKeyToDeadline(next);
+  }
 
   const now = new Date();
 
