@@ -12,6 +12,7 @@ import {
   useIceboxTask,
   useDueSoonTasks,
   useRoutineTasks,
+  filterTasksByPlannerScope,
   isOverdueOrDueToday,
   type PlannerScope,
 } from '../../hooks/useTasks';
@@ -55,7 +56,6 @@ const NOW_BAR_HEIGHT_PX = 34;
 const NOW_BAR_GAP_PX = 8;
 /** On load, the day grid opens this many hours before the current time. */
 const AUTO_SCROLL_HOURS_BEFORE_NOW = 1;
-import { isTaskVisibleInFamily, isTaskVisibleInMe } from '../../taskPolicy';
 import { sortTasksWithinInvestments } from '../../lib/taskOrdering';
 import { defaultPlacementDurationHoursForTaskSize } from '../../lib/taskSizePlacement';
 import { usePreserveExpandedTaskRowScroll } from '../../hooks/usePreserveExpandedTaskRowScroll';
@@ -113,12 +113,14 @@ function eventOverlapsDateKey(event: CalendarEvent, dateKey: string): boolean {
 
 export interface TodayViewProps {
   plannerScope?: PlannerScope;
+  inboxCount?: number;
+  onOpenInbox?: () => void;
 }
 
 const TASK_LIST_PANE_WIDTH_PX = 600;
 const MIN_DAY_COLUMN_WIDTH_PX = 140;
 
-export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
+export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: TodayViewProps) {
   const isMobile = useIsMobile();
   const viewportWidth = useViewportWidth();
   const { showToast } = useToast();
@@ -135,12 +137,11 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
   const dueSoonTasks = useDueSoonTasks(plannerScope);
   const uid = user?.uid ?? '';
 
+  const investmentById = useMemo(() => new Map(investments.map((investment) => [investment.id, investment])), [investments]);
   const scopedTasks = useCallback((tasks: Task[]) => {
-    const filtered = plannerScope === 'me'
-      ? tasks.filter((task) => isTaskVisibleInMe(task, task.investmentId ? investments.find((investment) => investment.id === task.investmentId) : undefined, uid))
-      : tasks.filter((task) => isTaskVisibleInFamily(task, task.investmentId ? investments.find((investment) => investment.id === task.investmentId) : undefined));
+    const filtered = filterTasksByPlannerScope(tasks, plannerScope, uid, investmentById);
     return sortTasksWithinInvestments(filtered, investments, plannerScope, uid);
-  }, [investments, plannerScope, uid]);
+  }, [investmentById, investments, plannerScope, uid]);
 
   const scopedVitalTasks = useMemo(() => scopedTasks(vitalTasks), [scopedTasks, vitalTasks]);
   const scopedOtherTasks = useMemo(() => scopedTasks(otherTasks), [scopedTasks, otherTasks]);
@@ -683,9 +684,19 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
     if (!captureValue.trim()) return;
     createTask.mutate({ title: captureValue.trim() });
     setCaptureValue('');
-    // On a phone the inbox is inside the task drawer, so confirm the capture here.
+    // Confirm captures made from the sticky phone input.
     if (isMobile && !drawerOpen) showToast('Added to your inbox', 'success');
   };
+
+  const inboxLink = plannerScope === 'me' && inboxCount > 0 && onOpenInbox && (
+    <button
+      type="button"
+      onClick={onOpenInbox}
+      className="block rounded text-left text-xs font-medium text-[#B4443A] hover:underline"
+    >
+      {inboxCount} in Inbox
+    </button>
+  );
 
   const unplacedDueCount = dueSoonForSidebar.filter(
     (task) => !task.placement && isOverdueOrDueToday(task.deadline),
@@ -763,7 +774,8 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
           }}
         />
 
-        {inboxTasks.length > 0 && (
+        {inboxLink && <div style={{ marginTop: '8px' }}>{inboxLink}</div>}
+        {plannerScope === 'family' && inboxTasks.length > 0 && (
           <div style={{ marginTop: '8px' }}>
             {scopedInboxTasks.map(task => {
               return (
@@ -1038,6 +1050,7 @@ export function TodayView({ plannerScope = 'me' }: TodayViewProps) {
                 aria-label="Add a task"
                 style={mobileCaptureInputStyle}
               />
+              {inboxLink}
               {unplacedDueCount > 0 && (
                 <button type="button" onClick={() => setDrawerOpen(true)} style={mobileDueBannerStyle}>
                   <span>{unplacedDueCount} due or overdue</span>

@@ -70,6 +70,7 @@ export interface Task {
   familyPinned: boolean;
   // v2 fields
   vital: boolean | null;
+  inboxDeferCount: number;
   size: TaskSize | null;
   investmentId: string | null;
   initiativeId: string | null;
@@ -172,6 +173,7 @@ function toTask(id: string, data: any): Task {
     excludeFromFamily: data.excludeFromFamily === true,
     familyPinned: data.familyPinned === true,
     vital,
+    inboxDeferCount: typeof data.inboxDeferCount === 'number' ? data.inboxDeferCount : 0,
     size,
     investmentId,
     initiativeId,

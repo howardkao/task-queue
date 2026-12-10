@@ -237,7 +237,7 @@ server.tool(
         type: 'text',
         text: inbox.length === 0
           ? 'Inbox is empty — nothing to triage.'
-          : `${inbox.length} task(s) in inbox:\n\n${inbox.map((t, i) => `${i + 1}. "${t.title}"${usualTimeLabel(t)}${t.notes ? ` — ${t.notes}` : ''} [id: ${t.id}]`).join('\n')}`,
+          : `${inbox.length} task(s) in inbox:\n\n${inbox.map((t, i) => `${i + 1}. "${t.title}"${taskMetadataLabel(t)}${t.notes ? ` — ${t.notes}` : ''} [id: ${t.id}]`).join('\n')}`,
       }],
     };
   }
@@ -264,7 +264,7 @@ server.tool(
     });
     const action = isUntriaged(task) ? 'Updated' : 'Triaged';
     return {
-      content: [{ type: 'text', text: `${action} "${task.title}" — ${taskTriageLabel(task)}${task.investmentId ? ' [investment-linked]' : ''}${usualTimeLabel(task)}.` }],
+      content: [{ type: 'text', text: `${action} "${task.title}" — ${taskTriageLabel(task)}${task.investmentId ? ' [investment-linked]' : ''}${taskMetadataLabel(task)}.` }],
     };
   }
 );
@@ -299,7 +299,7 @@ server.tool(
       + ` [${task.size || 'unsized'}/${task.status}]`
       + `${task.vital === true ? ' [vital]' : ''}`
       + `${task.deadline ? ` (due ${task.deadline.slice(0, 10)})` : ''}`
-      + usualTimeLabel(task)
+      + taskMetadataLabel(task)
       + `${task.investmentId ? ' [investment-linked]' : ''}`
       + `${task.notes ? `\n   Notes: ${task.notes}` : ''}`
     )).join('\n');
@@ -395,9 +395,9 @@ server.tool(
   },
   async ({ taskId }) => {
     const result = await completeTask(taskId);
-    let msg = `Completed: "${result.completed.title}"${usualTimeLabel(result.completed)}`;
+    let msg = `Completed: "${result.completed.title}"${taskMetadataLabel(result.completed)}`;
     if (result.nextOccurrence) {
-      msg += `\nNext occurrence created: "${result.nextOccurrence.title}" (due ${result.nextOccurrence.deadline || 'no deadline'})${usualTimeLabel(result.nextOccurrence)}`;
+      msg += `\nNext occurrence created: "${result.nextOccurrence.title}" (due ${result.nextOccurrence.deadline || 'no deadline'})${taskMetadataLabel(result.nextOccurrence)}`;
     }
     return { content: [{ type: 'text', text: msg }] };
   }
@@ -411,7 +411,7 @@ server.tool(
   },
   async ({ taskId }) => {
     const task = await iceboxTask(taskId);
-    return { content: [{ type: 'text', text: `Iceboxed: "${task.title}"${usualTimeLabel(task)}` }] };
+    return { content: [{ type: 'text', text: `Iceboxed: "${task.title}"${taskMetadataLabel(task)}` }] };
   }
 );
 
@@ -583,7 +583,7 @@ server.tool(
       text += `\nOther (${other.length}):\n${formatTaskList(other)}`;
     }
     if (inbox.length > 0) {
-      text += `\nInbox (${inbox.length}):\n${inbox.map(t => `  • "${t.title}"${usualTimeLabel(t)} [id: ${t.id}]`).join('\n')}\n`;
+      text += `\nInbox (${inbox.length}):\n${inbox.map(t => `  • "${t.title}"${taskMetadataLabel(t)} [id: ${t.id}]`).join('\n')}\n`;
     }
     if (activeTasks.length === 0) {
       text += '\nNo active tasks.\n';
@@ -592,7 +592,7 @@ server.tool(
     if (completedTasks.length > 0) {
       text += `\n## Completed Tasks (${completedTasks.length})\n`;
       text += completedTasks.map(t =>
-        `  ✓ "${t.title}"${t.completedAt ? ` (${new Date(t.completedAt).toLocaleDateString()})` : ''}${usualTimeLabel(t)}`
+        `  ✓ "${t.title}"${t.completedAt ? ` (${new Date(t.completedAt).toLocaleDateString()})` : ''}${taskMetadataLabel(t)}`
       ).join('\n') + '\n';
     }
 
@@ -803,21 +803,21 @@ server.tool(
     const untriaged = activeTasks.filter(isUntriaged);
 
     text += `Active vital (${vital.length}):\n`;
-    vital.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    vital.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${taskMetadataLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
     text += `\nActive other (${other.length}):\n`;
-    other.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    other.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${taskMetadataLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
     if (untriaged.length > 0) {
       text += `\nUntriaged (${untriaged.length}):\n`;
-      untriaged.forEach(t => { text += `  • "${t.title}"${usualTimeLabel(t)} [id: ${t.id}]\n`; });
+      untriaged.forEach(t => { text += `  • "${t.title}"${taskMetadataLabel(t)} [id: ${t.id}]\n`; });
     }
 
     if (completedTasks.length > 0) {
       text += `\nCompleted (${completedTasks.length}):\n`;
-      completedTasks.forEach(t => { text += `  ✓ "${t.title}"${usualTimeLabel(t)}\n`; });
+      completedTasks.forEach(t => { text += `  ✓ "${t.title}"${taskMetadataLabel(t)}\n`; });
     }
     if (iceboxedTasks.length > 0) {
       text += `\nIceboxed (${iceboxedTasks.length}):\n`;
-      iceboxedTasks.forEach(t => { text += `  ❄ "${t.title}"${usualTimeLabel(t)}\n`; });
+      iceboxedTasks.forEach(t => { text += `  ❄ "${t.title}"${taskMetadataLabel(t)}\n`; });
     }
 
     text += `\n---\n\nBased on the investment document, initiatives, and task history above, suggest next tasks and whether each is Vital or Other. Include a legacy size estimate (S/M/L) if useful. If the work is substantial enough for a new initiative, suggest that too. Present for the user to approve, then use add_task (or create_initiative + add_task) to create the approved ones.`;
@@ -850,10 +850,14 @@ function formatTaskJson(task: Task & { triage?: string }): string {
   }, null, 2);
 }
 
-function usualTimeLabel(task: Pick<Task, 'usualTime'>): string {
-  if (!task.usualTime) return '';
-  const { start, duration_minutes } = formatUsualTime(task.usualTime);
-  return ` [usual time: ${start}, ${duration_minutes} min]`;
+function taskMetadataLabel(task: Pick<Task, 'usualTime' | 'inboxDeferCount'>): string {
+  let label = '';
+  if (task.usualTime) {
+    const { start, duration_minutes } = formatUsualTime(task.usualTime);
+    label += ` [usual time: ${start}, ${duration_minutes} min]`;
+  }
+  if (task.inboxDeferCount > 0) label += ` [inboxDeferCount: ${task.inboxDeferCount}]`;
+  return label;
 }
 
 function formatTaskList(tasks: Task[]): string {
@@ -861,7 +865,7 @@ function formatTaskList(tasks: Task[]): string {
     let line = `  • "${t.title}" [${t.size || '?'}]`;
     if (t.vital === true) line += ' [vital]';
     if (t.deadline) line += ` (due ${t.deadline.slice(0, 10)})`;
-    line += usualTimeLabel(t);
+    line += taskMetadataLabel(t);
     line += ` [id: ${t.id}]`;
     return line;
   }).join('\n') + '\n';

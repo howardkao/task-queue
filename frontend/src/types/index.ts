@@ -71,12 +71,12 @@ export interface Task {
   updatedAt: FirestoreTimestampLike;
   /** Canonical creator uid. */
   creatorUid?: string;
-  /** Legacy field; mirrors `creatorUid` during migration. */
+  /** Stored owner used by Firestore authorization rules. */
   ownerUid?: string;
   householdId?: string | null;
   /** Canonical responsible people for shared tasks. */
   responsibleUids: string[];
-  /** Legacy field; mirrors `responsibleUids` during migration. */
+  /** Stored assignees used by Firestore authorization rules. */
   assigneeUids: string[];
   /**
    * Personal placement for private tasks inside Family investments.
@@ -96,6 +96,7 @@ export interface Task {
 
   /** Strategic or critical — gets scheduled first. Null = not chosen yet (inbox triage). */
   vital: boolean | null;
+  inboxDeferCount: number;
   /** Legacy effort estimate: S (~5 min), M (~1 hr), L (2-3 hr). */
   size: TaskSize | null;
   /** Investment this task belongs to (replaces projectId). */

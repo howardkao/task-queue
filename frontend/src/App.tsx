@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from '@ta
 import { TabBar } from './components/shared/TabBar';
 import type { TabId } from './components/shared/TabBar';
 import { SideDrawer } from './components/shared/SideDrawer';
-import { useIceboxedTasks } from './hooks/useTasks';
+import { useIceboxedTasks, useMeInbox } from './hooks/useTasks';
 import { useAuth } from './hooks/useAuth';
 import { ToastProvider, useToast } from './components/shared/Toast';
 import { useIsMobile } from './hooks/useViewport';
 import { PendingCompleteBar } from './components/shared/PendingCompleteBar';
 
 const TodayView = lazy(() => import('./components/TodayView/TodayView').then(module => ({ default: module.TodayView })));
+const InboxView = lazy(() => import('./components/InboxView/InboxView').then(module => ({ default: module.InboxView })));
 const CompletedView = lazy(() => import('./components/CompletedView/CompletedView').then(module => ({ default: module.CompletedView })));
 const IceboxView = lazy(() => import('./components/IceboxView/IceboxView').then(module => ({ default: module.IceboxView })));
 const InvestmentListView = lazy(() => import('./components/InvestmentsView/InvestmentListView').then(module => ({ default: module.InvestmentListView })));
@@ -60,39 +61,37 @@ function AppContent() {
   }, [notifyQueryError]);
 
   const { user, loading: authLoading, signOut } = useAuth();
+  // Keep the legacy "me" and "planning" tab IDs for Plan and Retros.
   const [activeTab, setActiveTab] = useState<TabId>('me');
+  const [inboxOpened, setInboxOpened] = useState(false);
+  const inbox = useMeInbox(user?.uid ?? '');
   const { data: iceboxTasks = [] } = useIceboxedTasks();
   const [openInvestmentId, setOpenInvestmentId] = useState<string | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const isMobile = useIsMobile();
 
-  const tabs = [
-    { id: 'me' as TabId, label: 'Me' },
-    { id: 'planning' as TabId, label: 'Planning' },
-    { id: 'family' as TabId, label: 'Family' },
-    { id: 'investments' as TabId, label: 'Investments' },
-  ];
-
   const handleTabChange = useCallback((tab: TabId) => {
     setActiveTab(tab);
+    if (tab === 'inbox') setInboxOpened(true);
     if (tab !== 'investments') setOpenInvestmentId(null);
     setShowMenu(false);
   }, []);
+
+  const openInbox = useCallback(() => handleTabChange('inbox'), [handleTabChange]);
 
   const handleSignOut = () => {
     setShowMenu(false);
     signOut();
   };
 
-  // Keyboard shortcuts: 1-4 to switch tabs
+  // Keyboard shortcuts follow the tab order.
   useEffect(() => {
-    const tabMap: Record<string, TabId> = { '1': 'me', '2': 'planning', '3': 'family', '4': 'investments' };
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
-      const tab = tabMap[e.key];
-      if (tab) handleTabChange(tab);
+      const tab = primaryTabs.find((_, index) => e.key === String(index + 1));
+      if (tab) handleTabChange(tab.id);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -139,7 +138,11 @@ function AppContent() {
         flexShrink: 0,
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <TabBar tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
+          <TabBar
+            tabs={primaryTabs.map(tab => tab.id === 'inbox' ? { ...tab, badge: inbox.inboxTasks.length } : tab)}
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+          />
         </div>
         <div style={{
           display: 'flex', alignItems: 'center', gap: '8px',
@@ -199,9 +202,24 @@ function AppContent() {
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <Suspense fallback={<SectionLoading />}>
-          {activeTab === 'me' && <TodayView plannerScope="me" />}
+          {(activeTab === 'today' || activeTab === 'me') && (
+            <TodayView plannerScope="me" inboxCount={inbox.inboxTasks.length} onOpenInbox={openInbox} />
+          )}
           {activeTab === 'family' && <TodayView plannerScope="family" />}
           {activeTab === 'planning' && <PlanningView onOpenPlanner={() => handleTabChange('me')} />}
+          {inboxOpened && (
+            <div hidden={activeTab !== 'inbox'} style={{ height: '100%' }}>
+              <InboxView
+                key={user.uid}
+                uid={user.uid}
+                tasks={inbox.inboxTasks}
+                meTasks={inbox.meTasks}
+                investments={inbox.investments}
+                loading={inbox.loading}
+                loadError={inbox.loadError}
+              />
+            </div>
+          )}
 
           {activeTab === 'icebox' && (
             <IceboxView />
@@ -232,6 +250,15 @@ function AppContent() {
     </div>
   );
 }
+
+const primaryTabs: Array<{ id: TabId; label: string }> = [
+  { id: 'today', label: 'Today' },
+  { id: 'me', label: 'Plan' },
+  { id: 'inbox', label: 'Inbox' },
+  { id: 'family', label: 'Family' },
+  { id: 'investments', label: 'Investments' },
+  { id: 'planning', label: 'Retros' },
+];
 
 function FullPageLoading() {
   return (

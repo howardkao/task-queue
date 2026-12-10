@@ -12,10 +12,11 @@ import type { Investment, InvestmentStatus } from '../types';
 
 const INVESTMENTS_KEY = ['investments'];
 
-export function useInvestments(status?: InvestmentStatus) {
+export function useInvestments(status?: InvestmentStatus, { enabled = true } = {}) {
   return useQuery({
     queryKey: status ? [...INVESTMENTS_KEY, status] : INVESTMENTS_KEY,
     queryFn: () => listInvestments(status ? { status } : undefined),
+    enabled,
   });
 }
 

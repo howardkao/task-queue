@@ -10,6 +10,7 @@ import {
   where,
   Timestamp,
   serverTimestamp,
+  increment,
   writeBatch,
   runTransaction,
   type DocumentData,
@@ -122,14 +123,15 @@ function toTask(id: string, data: DocumentData): Task {
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
     creatorUid,
-    ownerUid: creatorUid,
+    ownerUid: typeof data.ownerUid === 'string' ? data.ownerUid : undefined,
     householdId: data.householdId ?? null,
     responsibleUids,
-    assigneeUids: responsibleUids,
+    assigneeUids: Array.isArray(data.assigneeUids) ? [...data.assigneeUids] : [],
     privatePlacementByUser,
     excludeFromFamily: data.excludeFromFamily === true,
     familyPinned: data.familyPinned === true,
     vital,
+    inboxDeferCount: typeof data.inboxDeferCount === 'number' ? data.inboxDeferCount : 0,
     size,
     investmentId,
     initiativeId,
@@ -543,7 +545,11 @@ export async function iceboxTask(id: string): Promise<Task> {
   requireUser();
   const task = await getTask(id);
   const result = await updateTask(id, { status: 'iceboxed' } as Partial<Task>);
+  logIceboxedTask(task);
+  return result;
+}
 
+function logIceboxedTask(task: Task): void {
   const logProjectId = task.investmentId || task.projectId;
   if (logProjectId) {
     addLogEntry({
@@ -554,12 +560,34 @@ export async function iceboxTask(id: string): Promise<Task> {
     }).catch(() => {});
   }
 
-  return result;
 }
 
 export async function deleteTask(id: string): Promise<void> {
   requireUser();
   await deleteDoc(doc(tasksRef, id));
+}
+
+export type InboxDecision =
+  | { action: 'triage'; vital: boolean; investmentId?: string }
+  | { action: 'icebox' | 'next' | 'delete' };
+
+export async function applyInboxDecision(task: Task, decision: InboxDecision): Promise<void> {
+  if (decision.action === 'delete') return deleteTask(task.id);
+  requireUser();
+  // These decisions leave task responsibility, placement, and legacy fields intact.
+  const ref = doc(tasksRef, task.id);
+  if (decision.action === 'triage') {
+    await updateDoc(ref, {
+      vital: decision.vital,
+      ...(decision.investmentId ? { investmentId: decision.investmentId } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } else if (decision.action === 'icebox') {
+    await updateDoc(ref, { status: 'iceboxed', updatedAt: serverTimestamp() });
+    logIceboxedTask(task);
+  } else {
+    await updateDoc(ref, { inboxDeferCount: increment(1), updatedAt: serverTimestamp() });
+  }
 }
 
 export type TaskReorderContext = 'me' | 'family';

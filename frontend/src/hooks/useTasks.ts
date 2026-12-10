@@ -279,7 +279,7 @@ function isFutureRecurring(task: Task): boolean {
   return false;
 }
 
-function filterTasksByPlannerScope(
+export function filterTasksByPlannerScope(
   tasks: Task[],
   scope: PlannerScope,
   uid: string,
@@ -293,6 +293,39 @@ function filterTasksByPlannerScope(
   return tasks.filter((task) =>
     isTaskVisibleInFamily(task, task.investmentId ? investmentById.get(task.investmentId) : undefined),
   );
+}
+
+export function useMeInbox(uid: string) {
+  const tasksQuery = useQuery({
+    queryKey: ACTIVE_TASKS_QUERY_KEY,
+    queryFn: () => listTasks({ status: 'active' }),
+    enabled: !!uid,
+  });
+  const investmentsQuery = useInvestments('active', { enabled: !!uid });
+  const activeTasks = tasksQuery.data;
+  const activeInvestments = investmentsQuery.data;
+
+  const selection = useMemo(() => {
+    const investments = activeInvestments ?? [];
+    const investmentById = new Map(investments.map((investment) => [investment.id, investment]));
+    const meTasks = activeTasks && activeInvestments
+      ? filterTasksByPlannerScope(activeTasks, 'me', uid, investmentById)
+      : [];
+    const inboxTasks = meTasks.filter((task) =>
+      isUntriaged(task) && (
+        task.ownerUid === uid ||
+        // listTasks already queries the signed-in user's household. The update
+        // leaves the stored assignees, owner, and household unchanged.
+        (task.householdId != null && task.assigneeUids.includes(uid))
+      ),
+    );
+    return { inboxTasks, meTasks, investments };
+  }, [activeTasks, activeInvestments, uid]);
+  return {
+    ...selection,
+    loading: tasksQuery.isPending || investmentsQuery.isPending,
+    loadError: (tasksQuery.isError && !activeTasks) || (investmentsQuery.isError && !activeInvestments),
+  };
 }
 
 /**

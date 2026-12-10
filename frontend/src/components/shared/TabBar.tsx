@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type TabId = 'me' | 'family' | 'icebox' | 'investments' | 'planning' | 'completed';
+export type TabId = 'today' | 'me' | 'inbox' | 'family' | 'icebox' | 'investments' | 'planning' | 'completed';
 
 interface Tab {
   id: TabId;
