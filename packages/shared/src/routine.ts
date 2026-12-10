@@ -18,6 +18,7 @@ export interface RoutinePlacement {
   date: string;
   startHour: number;
   duration: number;
+  allDay?: boolean;
 }
 
 const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -181,6 +182,21 @@ export function rollRoutineForward(
     key = next;
   }
   return null;
+}
+
+/** Skip a routine placed today, keeping its recurrence anchored to the scheduled day. */
+export function skipRoutineOnDay(
+  rule: RecurrenceRule | null | undefined,
+  occurrenceDayKey: string,
+  todayKey: string,
+): RoutineRollForward | null {
+  const today = parseDayKey(todayKey);
+  if (!today) return null;
+  const tomorrow = formatUtcDayKey(addUtcDays(today, 1));
+  const rolled = rollRoutineForward(rule, occurrenceDayKey, todayKey, tomorrow);
+  const dayKey = rolled?.dayKey ?? nextOccurrenceDayKey(rule, occurrenceDayKey);
+  if (!dayKey || dayKey < tomorrow) return null;
+  return { dayKey, skipped: [...new Set([...(rolled?.skipped ?? []), todayKey])] };
 }
 
 /**

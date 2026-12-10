@@ -6,6 +6,7 @@ import {
   createTask,
   updateTask,
   completeTask,
+  sendTaskBackFromToday,
   iceboxTask,
   reorderTasks,
   deleteTask,
@@ -160,6 +161,14 @@ export function useIceboxTask() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tasks'] });
     },
+  });
+}
+
+export function useSendTaskBackFromToday() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, today }: { id: string; today: string }) => sendTaskBackFromToday(id, today),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
   });
 }
 

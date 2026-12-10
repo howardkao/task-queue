@@ -12,7 +12,7 @@ export function isPlacedTaskEventType(type: CalEvent['type']): boolean {
 
 /** Placed tasks the user can drag, resize or remove; projected routine occurrences are not. */
 export function isMovableTaskEvent(event: CalEvent): boolean {
-  return isPlacedTaskEventType(event.type) && event.routine !== 'projected';
+  return isPlacedTaskEventType(event.type) && event.routine !== 'projected' && !event.completed;
 }
 
 /**

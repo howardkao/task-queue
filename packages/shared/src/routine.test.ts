@@ -7,6 +7,7 @@ import {
   placementAfterRoutineEdit,
   projectOccurrences,
   rollRoutineForward,
+  skipRoutineOnDay,
 } from './routine.js';
 
 // 2026-12-01 is a Tuesday.
@@ -93,6 +94,29 @@ describe('projectOccurrences', () => {
       '2026-12-15',
       '2026-12-22',
     ]);
+  });
+});
+
+describe('skipRoutineOnDay', () => {
+  it('moves a routine scheduled today to its next occurrence', () => {
+    expect(skipRoutineOnDay(TUESDAYS, '2026-12-08', '2026-12-08')).toEqual({
+      dayKey: '2026-12-15',
+      skipped: ['2026-12-08'],
+    });
+  });
+
+  it('moves past today when a rescheduled occurrence would otherwise roll onto today', () => {
+    expect(skipRoutineOnDay(TUESDAYS, '2026-12-01', '2026-12-08')).toEqual({
+      dayKey: '2026-12-15',
+      skipped: ['2026-12-01', '2026-12-08'],
+    });
+  });
+
+  it('records the placement day when an occurrence was moved ahead of its scheduled day', () => {
+    expect(skipRoutineOnDay(TUESDAYS, '2026-12-08', '2026-12-07')).toEqual({
+      dayKey: '2026-12-15',
+      skipped: ['2026-12-07'],
+    });
   });
 });
 

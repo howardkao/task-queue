@@ -20,6 +20,7 @@ import {
   calculateNextOccurrence,
   dayKeyToDeadline,
   deadlineDayKey,
+  decodePlacementOnDay,
   decodeTaskTriage,
   isRoutineRule,
   localDayKey,
@@ -29,6 +30,7 @@ import {
   placementAfterRoutineEdit,
   rollRoutineForward,
   routinePlacement,
+  skipRoutineOnDay,
   sortTasksForList,
 } from '@task-queue/shared';
 import { auth, db } from '../firebase';
@@ -138,7 +140,7 @@ function toTask(id: string, data: DocumentData): Task {
   };
 }
 
-export async function createTask(data: {
+type NewTask = {
   title: string;
   notes?: string;
   classification?: Classification;
@@ -158,15 +160,19 @@ export async function createTask(data: {
   size?: TaskSize | null;
   investmentId?: string | null;
   initiativeId?: string | null;
-}): Promise<Task> {
-  const user = requireUser();
-  await ensureUserHousehold(user.uid);
-  const householdId = (await getDoc(doc(db, 'users', user.uid))).data()?.householdId as string;
+};
 
+async function prepareNewTask(
+  data: NewTask,
+  uid: string,
+  householdId: string,
+  getInvestment: (id: string) => Promise<{ familyVisible: boolean } | undefined>,
+  { successor = false }: { successor?: boolean } = {},
+): Promise<DocumentData> {
   // Derive v1 classification from v2 size for backward compat
   const SIZE_TO_CLASSIFICATION: Record<string, Classification> = { L: 'boulder', M: 'rock', S: 'pebble' };
   const classification = data.classification || (data.size ? SIZE_TO_CLASSIFICATION[data.size] : 'unclassified');
-  const sortOrder = await getTopSortOrder(classification, user.uid, householdId);
+  const sortOrder = await getTopSortOrder(classification, uid, householdId);
   const sortOrderFamily = await getTopSortOrderFamily(classification, householdId);
 
   // Derive v2 fields from v1 if not provided — default null (inbox) unless priority forces vital
@@ -183,8 +189,7 @@ export async function createTask(data: {
   const size = data.size !== undefined ? data.size : (data.classification ? (classificationToSize[data.classification] ?? null) : null);
   const investmentId = data.investmentId !== undefined ? (data.investmentId || null) : (data.projectId || null);
   const initiativeId = data.initiativeId || null;
-  const investmentSnap = investmentId ? await getDoc(doc(investmentsRef, investmentId)) : null;
-  const investment = investmentSnap?.exists() ? { familyVisible: investmentSnap.data().familyVisible === true || investmentSnap.data().visibility === 'shared' } : undefined;
+  const investment = investmentId ? await getInvestment(investmentId) : undefined;
   const sharedTask = isSharedTask(
     {
       excludeFromFamily: data.excludeFromFamily === true,
@@ -197,9 +202,10 @@ export async function createTask(data: {
       ? [...data.assigneeUids]
       : sharedTask
         ? []
-        : [user.uid];
+        : [uid];
 
-  if (sharedTask && responsibleUids.some((uid) => uid !== user.uid)) {
+  // A recurring task's next occurrence keeps whoever was responsible for the last one.
+  if (!successor && sharedTask && responsibleUids.some((responsibleUid) => responsibleUid !== uid)) {
     throw new Error('Shared task responsibility must be self-claimed');
   }
 
@@ -207,7 +213,7 @@ export async function createTask(data: {
     throw new Error('Private tasks belong only to the creator');
   }
 
-  const taskData: Record<string, unknown> = {
+  return {
     title: data.title.trim(),
     notes: data.notes || '',
     // v1 fields (backward compat)
@@ -227,8 +233,8 @@ export async function createTask(data: {
     usualTime: normalizeUsualTime(data.usualTime),
     ...(data.placement ? { placement: data.placement } : {}),
     ...(data.skippedOccurrences?.length ? { skippedOccurrences: data.skippedOccurrences } : {}),
-    creatorUid: user.uid,
-    ownerUid: user.uid,
+    creatorUid: uid,
+    ownerUid: uid,
     householdId,
     responsibleUids,
     assigneeUids: responsibleUids,
@@ -237,14 +243,31 @@ export async function createTask(data: {
     familyPinned: data.familyPinned === true,
     sortOrder,
     sortOrderFamily,
-    sortOrderByAssignee: { [user.uid]: sortOrder },
+    sortOrderByAssignee: { [uid]: sortOrder },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+}
 
+function investmentVisibility(data: DocumentData | undefined) {
+  return data && { familyVisible: data.familyVisible === true || data.visibility === 'shared' };
+}
+
+export async function createTask(data: NewTask): Promise<Task> {
+  const user = requireUser();
+  await ensureUserHousehold(user.uid);
+  const householdId = (await getDoc(doc(db, 'users', user.uid))).data()?.householdId as string;
+  const taskData = await prepareNewTask(data, user.uid, householdId, async (id) =>
+    investmentVisibility((await getDoc(doc(investmentsRef, id))).data()),
+  );
   const docRef = await addDoc(tasksRef, taskData);
   const task = toTask(docRef.id, { ...taskData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
 
+  logTaskCreation(task);
+  return task;
+}
+
+function logTaskCreation(task: Task) {
   if (task.investmentId) {
     addLogEntry({
       projectId: task.investmentId,
@@ -253,8 +276,6 @@ export async function createTask(data: {
       taskId: task.id,
     }).catch(() => {});
   }
-
-  return task;
 }
 
 export async function listTasks(filters?: {
@@ -428,64 +449,88 @@ export async function updateTask(id: string, data: Partial<Task>): Promise<Task>
 }
 
 export async function completeTask(id: string): Promise<{ completed: Task; nextOccurrence: Task | null }> {
-  const user = requireUser();
-  const task = await getTask(id);
+  const { uid } = requireUser();
+  const ref = doc(tasksRef, id);
+  const nextRef = doc(tasksRef);
   const now = Timestamp.now();
-  const investmentSnap = task.investmentId ? await getDoc(doc(investmentsRef, task.investmentId)) : null;
-  const investment = investmentSnap?.exists()
-    ? { familyVisible: investmentSnap.data().familyVisible === true || investmentSnap.data().visibility === 'shared' }
-    : undefined;
-  const responsibleUids = getTaskResponsibleUids(task);
-  const implicitClaim = isSharedTask(task, investment) && responsibleUids.length === 0;
+  const completedAt = now.toDate();
+  const today = localDayKey(completedAt);
+  const result = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Task not found');
+    const data = snap.data();
+    const task = toTask(id, data);
+    if (task.status === 'completed') {
+      return { changed: false, completed: task, nextOccurrence: null };
+    }
 
-  await updateDoc(doc(tasksRef, id), {
-    status: 'completed',
-    completedAt: now,
-    ...(implicitClaim ? { responsibleUids: [user.uid], assigneeUids: [user.uid] } : {}),
-    updatedAt: serverTimestamp(),
+    const getInvestment = async (investmentId: string) =>
+      investmentVisibility((await tx.get(doc(investmentsRef, investmentId))).data());
+    const investment = task.investmentId ? await getInvestment(task.investmentId) : undefined;
+    const implicitClaim = isSharedTask(task, investment) && getTaskResponsibleUids(task).length === 0;
+    const completion = {
+      status: 'completed',
+      completedAt: now,
+      ...(implicitClaim ? { responsibleUids: [uid], assigneeUids: [uid] } : {}),
+    };
+
+    let nextData: DocumentData | null = null;
+    if (task.recurrence) {
+      const householdId = (await tx.get(doc(db, 'users', uid))).data()?.householdId as string;
+      const routine = nextRoutineOccurrence(task, today);
+      const nextDeadline = routine
+        ? dayKeyToDeadline(routine.dayKey)
+        : calculateNextOccurrence(task.recurrence, task.deadline, completedAt);
+      nextData = await prepareNewTask({
+        title: task.title,
+        notes: task.notes,
+        classification: task.classification,
+        priority: task.priority,
+        deadline: nextDeadline || undefined,
+        projectId: task.projectId || undefined,
+        recurrence: task.recurrence,
+        lastOccurrenceCompletedAt: now,
+        usualTime: task.usualTime ?? null,
+        ...(routine && task.usualTime
+          ? {
+              placement: routinePlacement(routine.dayKey, task.usualTime),
+              skippedOccurrences: routine.skippedOccurrences,
+            }
+          : {}),
+        assigneeUids: task.responsibleUids,
+        excludeFromFamily: task.excludeFromFamily,
+        familyPinned: task.familyPinned,
+        vital: task.vital,
+        size: task.size,
+        investmentId: task.investmentId,
+        initiativeId: task.initiativeId,
+      }, uid, householdId, getInvestment, { successor: true });
+      // The create rule requires the creator in the legacy assignee list, so add the
+      // completer there. The canonical responsibility (responsibleUids) stays as it was.
+      nextData.assigneeUids = [...new Set([...(nextData.assigneeUids as string[]), uid])];
+    }
+
+    tx.update(ref, { ...completion, updatedAt: serverTimestamp() });
+    if (nextData) tx.set(nextRef, nextData);
+    return {
+      changed: true,
+      completed: toTask(id, { ...data, ...completion, completedAt: completedAt.toISOString(), updatedAt: now }),
+      nextOccurrence: nextData ? toTask(nextRef.id, { ...nextData, createdAt: now, updatedAt: now }) : null,
+    };
   });
 
-  const logProjectId = task.investmentId || task.projectId;
-  if (logProjectId) {
+  const { completed, nextOccurrence } = result;
+  const logProjectId = completed.investmentId || completed.projectId;
+  if (result.changed && logProjectId) {
     addLogEntry({
       projectId: logProjectId,
       action: 'task_completed',
-      description: `Completed task: "${task.title}"`,
-      taskId: task.id,
+      description: `Completed task: "${completed.title}"`,
+      taskId: id,
     }).catch(() => {});
   }
-
-  let nextOccurrence: Task | null = null;
-  if (task.recurrence) {
-    const routine = nextRoutineOccurrence(task);
-    const nextDeadline = routine ? dayKeyToDeadline(routine.dayKey) : calculateNextOccurrence(task.recurrence, task.deadline);
-    nextOccurrence = await createTask({
-      title: task.title,
-      notes: task.notes,
-      classification: task.classification,
-      priority: task.priority,
-      deadline: nextDeadline || undefined,
-      projectId: task.projectId || undefined,
-      recurrence: task.recurrence,
-      lastOccurrenceCompletedAt: now,
-      usualTime: task.usualTime ?? null,
-      ...(routine && task.usualTime
-        ? {
-            placement: routinePlacement(routine.dayKey, task.usualTime),
-            skippedOccurrences: routine.skippedOccurrences,
-          }
-        : {}),
-      assigneeUids: task.responsibleUids,
-      excludeFromFamily: task.excludeFromFamily,
-      familyPinned: task.familyPinned,
-      vital: task.vital,
-      size: task.size,
-      investmentId: task.investmentId,
-      initiativeId: task.initiativeId,
-    });
-  }
-
-  return { completed: { ...task, status: 'completed', completedAt: now.toDate().toISOString() }, nextOccurrence };
+  if (nextOccurrence) logTaskCreation(nextOccurrence);
+  return { completed, nextOccurrence };
 }
 
 const MAX_SKIPPED_OCCURRENCES = 50;
@@ -495,12 +540,12 @@ export function isRoutineTask(task: Task): boolean {
 }
 
 /** Where a routine goes after this occurrence is completed: the next date on or after today. */
-function nextRoutineOccurrence(task: Task): { dayKey: string; skippedOccurrences: string[] } | null {
+function nextRoutineOccurrence(task: Task, today: string): { dayKey: string; skippedOccurrences: string[] } | null {
   if (!isRoutineTask(task)) return null;
   const next = nextOccurrenceDayKey(task.recurrence, deadlineDayKey(task.deadline)!);
   if (!next) return null;
-  const today = localDayKey(new Date());
   const rolled = rollRoutineForward(task.recurrence, next, null, today);
+  if (next < today && !rolled) throw new Error('Could not roll the routine forward to today.');
   const skipped = [...(task.skippedOccurrences ?? []), ...(rolled?.skipped ?? [])];
   return { dayKey: rolled?.dayKey ?? next, skippedOccurrences: skipped.slice(-MAX_SKIPPED_OCCURRENCES) };
 }
@@ -539,6 +584,32 @@ export async function rollRoutinesForward(tasks: Task[], today = localDayKey(new
     if (didRoll) rolled++;
   }
   return rolled;
+}
+
+/** Send back only the active occurrence still placed on the day the user saw. */
+export async function sendTaskBackFromToday(id: string, today: string): Promise<void> {
+  requireUser();
+  const ref = doc(tasksRef, id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return;
+    const task = toTask(snap.id, snap.data());
+    if (task.status !== 'active' || !decodePlacementOnDay(task.placement, today)) return;
+    if (!isRoutineTask(task) || !task.usualTime) {
+      tx.update(ref, { placement: null, updatedAt: serverTimestamp() });
+      return;
+    }
+
+    const result = skipRoutineOnDay(task.recurrence, deadlineDayKey(task.deadline)!, today);
+    if (!result) throw new Error('Could not find the next routine occurrence.');
+    const skipped = [...new Set([...(task.skippedOccurrences ?? []), ...result.skipped])];
+    tx.update(ref, {
+      deadline: Timestamp.fromDate(new Date(dayKeyToDeadline(result.dayKey))),
+      placement: routinePlacement(result.dayKey, task.usualTime),
+      skippedOccurrences: skipped.slice(-MAX_SKIPPED_OCCURRENCES),
+      updatedAt: serverTimestamp(),
+    });
+  });
 }
 
 export async function iceboxTask(id: string): Promise<Task> {

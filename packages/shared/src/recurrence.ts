@@ -43,6 +43,7 @@ function findNextDayOfWeek(from: Date, days: string[]): Date {
 export function calculateNextOccurrence(
   recurrence: RecurrenceRule | null | undefined,
   currentDeadline: string | null,
+  now = new Date(),
 ): string | null {
   if (!recurrence || !recurrence.freq) return null;
 
@@ -53,8 +54,6 @@ export function calculateNextOccurrence(
     const next = nextOccurrenceDayKey(recurrence, dateOnly[1]);
     if (next) return dayKeyToDeadline(next);
   }
-
-  const now = new Date();
 
   switch (recurrence.freq) {
     case 'daily': {

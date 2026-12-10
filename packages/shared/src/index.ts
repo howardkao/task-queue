@@ -10,12 +10,14 @@ export {
   nextOccurrenceDayKey,
   routinePlacement,
   rollRoutineForward,
+  skipRoutineOnDay,
   projectOccurrences,
   placementAfterRoutineEdit,
 } from './routine.js';
 export { ORDERED_CLASSIFICATIONS, moveTaskInManualOrder, sortTasksForList } from './taskSort.js';
 export { getTaskDueInfo, sortTasksByDueTier } from './taskDue.js';
 export { decodeTaskTriage, isTriaged, isUntriaged } from './taskTriage.js';
+export { decodePlacementOnDay } from './taskPlacement.js';
 export type { PlannedActivity, DayPlan, DayRetro, DayRevision, DailyPlanningRecord } from './dailyPlanning.js';
 export {
   assertDayKey,

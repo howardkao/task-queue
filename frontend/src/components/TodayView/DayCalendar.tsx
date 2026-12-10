@@ -24,9 +24,11 @@ import { computeTimedEventOverlapLayout } from './dayCalendarOverlapLayout';
 /** Marks a routine occurrence that overlaps a calendar event. */
 const ROUTINE_CONFLICT_COLOR = '#C2410C';
 
-function routineTooltip(event: CalEvent): string | undefined {
+function routineTooltip(event: CalEvent, readOnly: boolean): string | undefined {
   if (!event.routine) return undefined;
-  const base = event.routine === 'projected' ? 'Upcoming routine (usual time)' : 'Routine: drag to move this occurrence only';
+  const base = event.routine === 'projected'
+    ? 'Upcoming routine (usual time)'
+    : readOnly ? 'Routine' : 'Routine: drag to move this occurrence only';
   return event.conflictWith ? `${base}. Overlaps ${event.conflictWith}.` : base;
 }
 
@@ -68,10 +70,53 @@ const TOUCH_HOLD_TO_DRAG_MS = 300;
 
 export type { CalEvent } from './dayCalendarTypes';
 
+const completedTaskChrome: React.CSSProperties = {
+  background: '#F9F7F6',
+  border: '1px solid #E7E3DF',
+  boxShadow: 'none',
+};
+
+const completedTitleStyle: React.CSSProperties = {
+  color: '#6b7280',
+  textDecoration: 'line-through',
+};
+
+function CompletionCircle({ event, taskId, onComplete }: { event: CalEvent; taskId: string; onComplete: (id: string) => void }) {
+  const style: React.CSSProperties = {
+    display: 'inline-grid',
+    placeItems: 'center',
+    flexShrink: 0,
+    width: '16px',
+    height: '16px',
+    borderRadius: '50%',
+    border: '1.5px solid currentColor',
+    padding: 0,
+    fontSize: '10px',
+    lineHeight: 1,
+  };
+  if (event.completed) {
+    return <span aria-label="Completed" style={{ ...style, background: '#6b7280', color: '#fff', borderColor: '#6b7280' }}>✓</span>;
+  }
+  return (
+    <button
+      type="button"
+      aria-label={`Complete ${event.title}`}
+      style={{ ...style, background: 'transparent', color: getPlacedTaskCalendarChrome().titleColor, cursor: 'pointer' }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onComplete(taskId);
+      }}
+    />
+  );
+}
+
 interface DayCalendarProps {
   date: string;
   dateKey: string;
   events: CalEvent[];
+  readOnly?: boolean;
+  onTaskComplete?: (id: string) => void;
   maxAllDayCount?: number;
   /** Measured pixel height all columns should use for the all-day section. */
   allDayHeight?: number;
@@ -115,7 +160,7 @@ interface DayCalendarProps {
 export function DayCalendar({
   date, dateKey, events, maxAllDayCount = 0, allDayHeight, allDayLayoutSyncKey, onAllDayHeightMeasured,
   startHour = 7, endHour = 22, compact = false, stickyHeaderTop,
-  showLabels = true, isToday = false,
+  showLabels = true, isToday = false, readOnly = false, onTaskComplete,
   registerDayGrid,
   onPlacedTaskInList,
   computeTimedDragPlacement,
@@ -440,7 +485,10 @@ export function DayCalendar({
         lastPreviewDuringDragRef.current = null;
         pr.onPlacedTaskDragPreviewChange?.(null);
         if (!p) return;
-        if (p.allDay) return;
+        if (p.allDay) {
+          if (ev.placedTaskId && p.dateKey !== pr.dateKey) pr.onTaskAllDayMove?.(p.taskId, p.dateKey);
+          return;
+        }
         pr.onTaskDrop?.(p.taskId, p.startHour, p.dateKey);
       }
     };
@@ -576,7 +624,7 @@ export function DayCalendar({
         : `calc(${stepScaled} * (100% / ${widthDenom}))`;
 
     const taskId = event.id.replace('task-', '');
-    const isActiveDrag = placed && activePlacedDragTaskId === taskId;
+    const isActiveDrag = !readOnly && placed && activePlacedDragTaskId === taskId;
 
     return {
       position: 'absolute',
@@ -605,7 +653,60 @@ export function DayCalendar({
         ? { background: 'rgba(255, 255, 255, 0.55)', border: '1px dashed #C9C2BA', boxShadow: 'none', opacity: 0.85 }
         : {}),
       ...(event.conflictWith ? { boxShadow: `inset 3px 0 0 ${ROUTINE_CONFLICT_COLOR}` } : {}),
+      ...(event.completed ? completedTaskChrome : {}),
     };
+  };
+
+  const completionCircle = (event: CalEvent) =>
+    onTaskComplete && event.placedTaskId
+      ? <CompletionCircle event={event} taskId={event.placedTaskId} onComplete={onTaskComplete} />
+      : null;
+
+  const renderOverflowEvent = (event: CalEvent) => {
+    const title = (
+      <>
+        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
+          {event.title}
+        </div>
+        <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>
+          {formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}
+        </div>
+      </>
+    );
+    const style: React.CSSProperties = {
+      width: '100%',
+      textAlign: 'left',
+      padding: '8px 10px',
+      border: 'none',
+      borderBottom: '1px solid #EFEDEB',
+      background: 'transparent',
+      fontFamily: 'inherit',
+      fontSize: '11px',
+      color: '#1D212B',
+    };
+    if (isPlacedTaskEventType(event.type) && (readOnly || event.completed)) {
+      return (
+        <div key={event.id} style={{ ...style, display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {completionCircle(event)}
+          <div style={{ minWidth: 0 }}>{title}</div>
+        </div>
+      );
+    }
+    return (
+      <button
+        key={event.id}
+        type="button"
+        role={readOnly ? undefined : 'option'}
+        style={{ ...style, display: 'block', cursor: 'pointer' }}
+        onClick={() => {
+          setOpenTimedOverflow(null);
+          if (event.type === 'meeting' || event.type === 'personal') setSelectedEvent(event);
+          else if (isPlacedTaskEventType(event.type)) onPlacedTaskInList?.(event.taskId ?? event.id.replace('task-', ''));
+        }}
+      >
+        {title}
+      </button>
+    );
   };
 
   return (
@@ -626,15 +727,15 @@ export function DayCalendar({
         {date}
       </div>
 
-      {maxAllDayCount > 0 && (
+      {(readOnly || maxAllDayCount > 0) && (
         <div
           ref={allDaySectionRef}
-          onDragOver={(ev) => {
+          onDragOver={readOnly ? undefined : (ev) => {
             if (ev.dataTransfer.types.includes('task-id')) {
               ev.dataTransfer.dropEffect = 'none';
             }
           }}
-          onDrop={(ev) => {
+          onDrop={readOnly ? undefined : (ev) => {
             if (ev.dataTransfer.types.includes('task-id')) {
               ev.preventDefault();
             }
@@ -646,6 +747,7 @@ export function DayCalendar({
           display: 'flex',
           flexDirection: 'column',
           gap: '2px',
+          ...(readOnly ? { minHeight: '18px' } : {}),
           ...(allDayHeight != null ? { height: `${allDayHeight}px` } : {}),
         }}
         >
@@ -654,15 +756,17 @@ export function DayCalendar({
             const taskChrome = isUserTask ? getPlacedTaskCalendarChrome() : null;
             const extChrome = !isUserTask ? externalCalendarChrome(event) : null;
             const taskId = event.id.replace('task-', '');
-            const isActiveAllDayDrag = isUserTask && activePlacedDragTaskId === taskId;
+            const movable = !readOnly && isMovableTaskEvent(event);
+            const isActiveAllDayDrag = movable && activePlacedDragTaskId === taskId;
+            const circle = completionCircle(event);
 
             return (
               <div key={event.id} style={{ display: 'flex' }}>
                 <div style={{ width: `${timeColWidth + 8}px`, flexShrink: 0 }} />
                 <div
                   onClick={!isUserTask ? () => setSelectedEvent(event) : undefined}
-                  onPointerDown={isUserTask ? (ev) => attachPlacedAllDayPointerSession(ev, event.id, event) : undefined}
-                  onContextMenu={isUserTask ? (ev) => ev.preventDefault() : undefined}
+                  onPointerDown={movable ? (ev) => attachPlacedAllDayPointerSession(ev, event.id, event) : undefined}
+                  onContextMenu={movable ? (ev) => ev.preventDefault() : undefined}
                   style={{
                     flex: 1,
                     minHeight: `${ALL_DAY_ROW_HEIGHT}px`,
@@ -684,22 +788,24 @@ export function DayCalendar({
                     marginBottom: '4px',
                     cursor: isUserTask ? 'default' : 'pointer',
                     userSelect: 'none',
-                    touchAction: isUserTask ? 'manipulation' : undefined,
+                    touchAction: movable ? 'manipulation' : undefined,
                     zIndex: isActiveAllDayDrag ? 12 : undefined,
                     position: 'relative',
+                    ...(event.completed ? completedTaskChrome : {}),
                   }}
                   data-calendar-task-id={isUserTask ? taskId : undefined}
                   title={event.title}
                 >
-                  {isUserTask && taskChrome && (
+                  {circle && <span style={{ display: 'inline-flex', marginRight: '6px' }}>{circle}</span>}
+                  {!circle && isUserTask && taskChrome && (
                     <span style={{ marginRight: '6px', color: taskChrome.metaColor, flexShrink: 0 }}>
                       {event.type === 'vital' ? '★' : '●'}
                     </span>
                   )}
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
                     {event.title}
                   </span>
-                  {isUserTask && onTaskRemove && (
+                  {movable && onTaskRemove && (
                     <button
                       type="button"
                       onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
@@ -721,9 +827,9 @@ export function DayCalendar({
 
       <div
         ref={setGridEl}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        onDragOver={readOnly ? undefined : handleDragOver}
+        onDragLeave={readOnly ? undefined : handleDragLeave}
+        onDrop={readOnly ? undefined : handleDrop}
         style={{
           background: 'transparent',
           position: 'relative',
@@ -835,7 +941,7 @@ export function DayCalendar({
           </div>
         )}
 
-        {dragOverHour !== null && (() => {
+        {!readOnly && dragOverHour !== null && (() => {
           const duration = sidebarDropDurationHoursRef?.current ?? 2;
           const top = (dragOverHour - startHour) * PX_PER_HOUR;
           const rawHeight = duration * PX_PER_HOUR - 4;
@@ -891,7 +997,7 @@ export function DayCalendar({
           const extChrome = externalCalendarChrome(event);
           const taskChrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome() : null;
           const taskId = event.id.replace('task-', '');
-          const movable = isMovableTaskEvent(event);
+          const movable = !readOnly && isMovableTaskEvent(event);
           return (
           <div
             key={event.id}
@@ -902,16 +1008,18 @@ export function DayCalendar({
               : undefined}
             onContextMenu={movable ? (ev) => ev.preventDefault() : undefined}
             onClick={(event.type === 'meeting' || event.type === 'personal') ? () => setSelectedEvent(event) : undefined}
-            title={routineTooltip(event)}
+            title={routineTooltip(event, readOnly)}
           >
             {isPlacedTaskEventType(event.type) ? (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-                  <div style={{ minWidth: 0 }}>
+                  {completionCircle(event)}
+                  <div style={{ minWidth: 0, flex: onTaskComplete ? 1 : undefined }}>
                     <div style={{
                       ...calendarEventTitleStyle,
                       ...(taskChrome ? { color: taskChrome.titleColor } : {}),
                       ...(event.routine === 'projected' ? { color: '#8A8178' } : {}),
+                      ...(event.completed ? completedTitleStyle : {}),
                     }}>
                       {event.routine && <span aria-label="Routine" style={{ marginRight: '4px', opacity: 0.7 }}>↻</span>}
                       {event.title}
@@ -1030,7 +1138,7 @@ export function DayCalendar({
               </button>
               {openTimedOverflow === 'before' && (
                 <div
-                  role="listbox"
+                  role={readOnly ? undefined : 'listbox'}
                   style={{
                     maxHeight: 'min(200px, 40vh)',
                     overflowY: 'auto',
@@ -1042,41 +1150,7 @@ export function DayCalendar({
                     maxWidth: '100%',
                   }}
                 >
-                  {timedOverflowBefore.map((ev) => (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      role="option"
-                      onClick={() => {
-                        setOpenTimedOverflow(null);
-                        if (ev.type === 'meeting' || ev.type === 'personal') {
-                          setSelectedEvent(ev);
-                        } else if (isPlacedTaskEventType(ev.type)) {
-                          onPlacedTaskInList?.(ev.taskId ?? ev.id.replace('task-', ''));
-                        }
-                      }}
-                      style={{
-                        display: 'block',
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '8px 10px',
-                        border: 'none',
-                        borderBottom: '1px solid #EFEDEB',
-                        background: 'transparent',
-                        cursor: 'pointer',
-                        fontFamily: 'inherit',
-                        fontSize: '11px',
-                        color: '#1D212B',
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {ev.title}
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>
-                        {formatHourMinute(ev.startHour)} – {formatHourMinute(ev.startHour + ev.duration)}
-                      </div>
-                    </button>
-                  ))}
+                  {timedOverflowBefore.map(renderOverflowEvent)}
                 </div>
               )}
             </div>
@@ -1098,7 +1172,7 @@ export function DayCalendar({
             >
               {openTimedOverflow === 'after' && (
                 <div
-                  role="listbox"
+                  role={readOnly ? undefined : 'listbox'}
                   style={{
                     maxHeight: 'min(200px, 40vh)',
                     overflowY: 'auto',
@@ -1111,41 +1185,7 @@ export function DayCalendar({
                     order: -1,
                   }}
                 >
-                  {timedOverflowAfter.map((ev) => (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      role="option"
-                      onClick={() => {
-                        setOpenTimedOverflow(null);
-                        if (ev.type === 'meeting' || ev.type === 'personal') {
-                          setSelectedEvent(ev);
-                        } else if (isPlacedTaskEventType(ev.type)) {
-                          onPlacedTaskInList?.(ev.taskId ?? ev.id.replace('task-', ''));
-                        }
-                      }}
-                      style={{
-                        display: 'block',
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '8px 10px',
-                        border: 'none',
-                        borderBottom: '1px solid #EFEDEB',
-                        background: 'transparent',
-                        cursor: 'pointer',
-                        fontFamily: 'inherit',
-                        fontSize: '11px',
-                        color: '#1D212B',
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {ev.title}
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>
-                        {formatHourMinute(ev.startHour)} – {formatHourMinute(ev.startHour + ev.duration)}
-                      </div>
-                    </button>
-                  ))}
+                  {timedOverflowAfter.map(renderOverflowEvent)}
                 </div>
               )}
               <button

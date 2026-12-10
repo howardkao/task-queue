@@ -190,7 +190,10 @@ async function getOwnerHouseholdId(): Promise<string> {
 }
 
 async function assertTaskInOwnerHousehold(id: string, data: FirebaseFirestore.DocumentData): Promise<void> {
-  const householdId = await getOwnerHouseholdId();
+  assertTaskHousehold(id, data, await getOwnerHouseholdId());
+}
+
+function assertTaskHousehold(id: string, data: FirebaseFirestore.DocumentData, householdId: string): void {
   if (data.householdId !== householdId) {
     throw new Error(`Task ${id} is outside owner household ${householdId}`);
   }
@@ -349,7 +352,10 @@ function routineDeadlineDayKey(usualTime: UsualTime | null, recurrence: Recurren
   return deadlineDayKey(new Date(deadline).toISOString());
 }
 
-async function prepareNewTask(data: NewTask): Promise<FirebaseFirestore.DocumentData> {
+async function prepareNewTask(data: NewTask, context?: {
+  householdId: string;
+  getInvestmentVisibility: (id: string) => Promise<boolean>;
+}): Promise<FirebaseFirestore.DocumentData> {
   const usualTime = data.usualTime ?? null;
   const recurrence = data.recurrence ?? null;
   const deadline = data.deadline ?? null;
@@ -363,7 +369,7 @@ async function prepareNewTask(data: NewTask): Promise<FirebaseFirestore.Document
   // Derive v1 classification from v2 size for backward compat
   const SIZE_TO_CLASSIFICATION: Record<string, Classification> = { L: 'boulder', M: 'rock', S: 'pebble' };
   const classification = (data.classification || (data.size ? SIZE_TO_CLASSIFICATION[data.size] : 'unclassified')) as Classification;
-  const householdId = await getOwnerHouseholdId();
+  const householdId = context?.householdId ?? await getOwnerHouseholdId();
   const sortOrder = await getTopSortOrder(classification);
   const sortOrderFamily = await getTopSortOrderFamily(classification);
 
@@ -381,13 +387,11 @@ async function prepareNewTask(data: NewTask): Promise<FirebaseFirestore.Document
   const familyPinned = data.familyPinned === true;
 
   // Determine if this task will be shared based on investment + flags
-  let investmentFamilyVisible = false;
-  if (investmentId) {
-    const investmentSnap = await investmentsRef.doc(investmentId).get();
-    if (investmentSnap.exists) {
-      investmentFamilyVisible = isInvestmentFamilyVisible(investmentSnap.data());
-    }
-  }
+  const investmentFamilyVisible = investmentId
+    ? context
+      ? await context.getInvestmentVisibility(investmentId)
+      : isInvestmentFamilyVisible((await investmentsRef.doc(investmentId).get()).data())
+    : false;
   const shared = isTaskShared({ excludeFromFamily, familyPinned }, investmentFamilyVisible);
 
   // Per policy: shared tasks start with empty responsibleUids (Unassigned);
@@ -610,101 +614,98 @@ export async function reorderTasks(
 }
 
 export async function completeTask(id: string): Promise<{ completed: Task; nextOccurrence: Task | null }> {
-  const { snapshot, task } = await getTaskSnapshot(id);
-  const now = FieldValue.serverTimestamp();
-  const { recurrence, usualTime } = task;
-  const occurrenceDay = deadlineDayKey(task.deadline);
-  const routine = isRoutineRule(recurrence) && usualTime && occurrenceDay;
-  if (routine && task.status === 'completed') {
-    return { completed: task, nextOccurrence: null };
-  }
-
-  // Per policy: if someone completes an Unassigned Shared task, implicitly claim responsibility
-  let investmentFamilyVisible = false;
-  if (task.investmentId) {
-    const snap = await investmentsRef.doc(task.investmentId).get();
-    if (snap.exists) investmentFamilyVisible = isInvestmentFamilyVisible(snap.data());
-  }
-  const shared = isTaskShared(task, investmentFamilyVisible);
-  const implicitClaim = shared && task.responsibleUids.length === 0;
-
-  const completion = {
-    status: 'completed',
-    completedAt: now,
-    ...(implicitClaim ? { responsibleUids: [OWNER_UID], assigneeUids: [OWNER_UID] } : {}),
-    updatedAt: FieldValue.serverTimestamp(),
-  };
-  const nextTask = {
-    title: task.title,
-    notes: task.notes,
-    classification: task.classification,
-    priority: task.priority,
-    projectId: task.projectId || undefined,
-    recurrence,
-    lastOccurrenceCompletedAt: now,
-    excludeFromFamily: task.excludeFromFamily,
-    familyPinned: task.familyPinned,
-    responsibleUids: task.responsibleUids,
-    vital: task.vital,
-    size: task.size,
-    investmentId: task.investmentId,
-    initiativeId: task.initiativeId,
-  };
-
-  let nextRef: FirebaseFirestore.DocumentReference | undefined;
-  let nextTaskData: FirebaseFirestore.DocumentData | undefined;
-  if (routine) {
-    let day = nextOccurrenceDayKey(recurrence, occurrenceDay);
-    let skipped: string[] = [];
-    const today = localDayKey(new Date());
-    if (day && day < today) {
-      const rolled = rollRoutineForward(recurrence, day, null, today);
-      if (!rolled) throw new Error('Could not roll the routine forward to today.');
-      day = rolled.dayKey;
-      skipped = rolled.skipped;
+  const ref = tasksRef.doc(id);
+  const nextRef = tasksRef.doc();
+  const now = Timestamp.now();
+  const completedAt = now.toDate();
+  const today = localDayKey(completedAt);
+  const result = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.data();
+    if (!data) throw new Error('Task not found');
+    const owner = await tx.get(db.collection('users').doc(OWNER_UID));
+    const householdId = owner.data()?.householdId;
+    if (typeof householdId !== 'string' || householdId.length === 0) {
+      throw new Error(`Owner ${OWNER_UID} is missing householdId`);
+    }
+    assertTaskHousehold(id, data, householdId);
+    const task = toTask(id, data);
+    if (task.status === 'completed') {
+      return { changed: false, completed: task, nextOccurrence: null };
     }
 
-    // Commit both occurrences together and reject concurrent edits to the completed task.
-    const batch = db.batch();
-    batch.update(snapshot.ref, completion, { lastUpdateTime: snapshot.updateTime! });
-    if (day) {
-      nextTaskData = await prepareNewTask({
-        ...nextTask,
-        deadline: dayKeyToDeadline(day),
-        usualTime,
-        skippedOccurrences: [...task.skippedOccurrences, ...skipped].slice(-50),
-      });
-      nextRef = tasksRef.doc();
-      batch.create(nextRef, nextTaskData);
-    }
-    await batch.commit();
-  } else {
-    await snapshot.ref.update(completion);
-  }
+    const getInvestmentVisibility = async (investmentId: string) =>
+      isInvestmentFamilyVisible((await tx.get(investmentsRef.doc(investmentId))).data());
+    const investmentFamilyVisible = task.investmentId ? await getInvestmentVisibility(task.investmentId) : false;
+    const implicitClaim = isTaskShared(task, investmentFamilyVisible) && task.responsibleUids.length === 0;
+    const completion = {
+      status: 'completed',
+      completedAt: now,
+      ...(implicitClaim ? { responsibleUids: [OWNER_UID], assigneeUids: [OWNER_UID] } : {}),
+    };
 
-  const logProjectId = task.investmentId || task.projectId;
-  if (logProjectId) {
+    let nextData: FirebaseFirestore.DocumentData | null = null;
+    const { recurrence, usualTime } = task;
+    if (recurrence) {
+      const occurrenceDay = deadlineDayKey(task.deadline);
+      const routine = isRoutineRule(recurrence) && usualTime && occurrenceDay;
+      let deadline: string | undefined;
+      let skippedOccurrences: string[] | undefined;
+      if (routine) {
+        const next = nextOccurrenceDayKey(recurrence, occurrenceDay);
+        if (next) {
+          const rolled = rollRoutineForward(recurrence, next, null, today);
+          if (next < today && !rolled) throw new Error('Could not roll the routine forward to today.');
+          deadline = dayKeyToDeadline(rolled?.dayKey ?? next);
+          skippedOccurrences = [...task.skippedOccurrences, ...(rolled?.skipped ?? [])].slice(-50);
+        }
+      } else {
+        deadline = calculateNextOccurrence(recurrence, task.deadline, completedAt) || undefined;
+      }
+
+      if (!routine || deadline) {
+        nextData = await prepareNewTask({
+          title: task.title,
+          notes: task.notes,
+          classification: task.classification,
+          priority: task.priority,
+          deadline,
+          projectId: task.projectId || undefined,
+          recurrence,
+          lastOccurrenceCompletedAt: now,
+          ...(routine ? { usualTime, skippedOccurrences } : {}),
+          excludeFromFamily: task.excludeFromFamily,
+          familyPinned: task.familyPinned,
+          responsibleUids: task.responsibleUids,
+          vital: task.vital,
+          size: task.size,
+          investmentId: task.investmentId,
+          initiativeId: task.initiativeId,
+        }, { householdId, getInvestmentVisibility });
+      }
+    }
+
+    tx.update(ref, { ...completion, updatedAt: FieldValue.serverTimestamp() });
+    if (nextData) tx.create(nextRef, nextData);
+    return {
+      changed: true,
+      completed: toTask(id, { ...data, ...completion, updatedAt: now }),
+      nextOccurrence: nextData ? toTask(nextRef.id, { ...nextData, createdAt: now, updatedAt: now }) : null,
+    };
+  });
+
+  const { completed, nextOccurrence } = result;
+  const logProjectId = completed.investmentId || completed.projectId;
+  if (result.changed && logProjectId) {
     addLogEntry({
       projectId: logProjectId,
       action: 'task_completed',
-      description: `Completed task: "${task.title}"`,
-      taskId: task.id,
+      description: `Completed task: "${completed.title}"`,
+      taskId: id,
     }).catch(() => {});
   }
-
-  let nextOccurrence: Task | null = null;
-  if (nextRef && nextTaskData) {
-    logTaskCreation(nextRef.id, nextTaskData.title, nextTaskData.investmentId);
-    nextOccurrence = await getTask(nextRef.id);
-  } else if (recurrence && !routine) {
-    const nextDeadline = calculateNextOccurrence(recurrence, task.deadline);
-    nextOccurrence = await createTask({
-      ...nextTask,
-      deadline: nextDeadline || undefined,
-    });
-  }
-
-  return { completed: { ...task, status: 'completed' }, nextOccurrence };
+  if (nextOccurrence) logTaskCreation(nextOccurrence.id, nextOccurrence.title, nextOccurrence.investmentId);
+  return { completed, nextOccurrence };
 }
 
 export async function iceboxTask(id: string): Promise<Task> {

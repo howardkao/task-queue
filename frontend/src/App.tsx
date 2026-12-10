@@ -10,6 +10,7 @@ import { useIsMobile } from './hooks/useViewport';
 import { PendingCompleteBar } from './components/shared/PendingCompleteBar';
 
 const TodayView = lazy(() => import('./components/TodayView/TodayView').then(module => ({ default: module.TodayView })));
+const FocusView = lazy(() => import('./components/FocusView/FocusView').then(module => ({ default: module.FocusView })));
 const InboxView = lazy(() => import('./components/InboxView/InboxView').then(module => ({ default: module.InboxView })));
 const CompletedView = lazy(() => import('./components/CompletedView/CompletedView').then(module => ({ default: module.CompletedView })));
 const IceboxView = lazy(() => import('./components/IceboxView/IceboxView').then(module => ({ default: module.IceboxView })));
@@ -202,7 +203,8 @@ function AppContent() {
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <Suspense fallback={<SectionLoading />}>
-          {(activeTab === 'today' || activeTab === 'me') && (
+          {activeTab === 'today' && <FocusView />}
+          {activeTab === 'me' && (
             <TodayView plannerScope="me" inboxCount={inbox.inboxTasks.length} onOpenInbox={openInbox} />
           )}
           {activeTab === 'family' && <TodayView plannerScope="family" />}

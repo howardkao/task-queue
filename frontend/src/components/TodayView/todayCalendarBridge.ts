@@ -1,5 +1,5 @@
 import type { CalEvent } from './dayCalendarTypes';
-import type { CalendarEvent, Task } from '../../types';
+import type { CalendarEvent, CalendarFeed, CalendarResponse, PlannerScope, Task } from '../../types';
 
 /** Fallback mock events when no iCal feeds configured */
 export const MOCK_CAL_EVENTS: CalEvent[] = [
@@ -40,4 +40,49 @@ export function icalToCalEvents(events: CalendarEvent[]): CalEvent[] {
 
 export function calendarEventTypeForTask(task: Pick<Task, 'vital'>): CalEvent['type'] {
   return task.vital ? 'vital' : 'task';
+}
+
+function eventOverlapsDateKey(event: CalendarEvent, dateKey: string): boolean {
+  const dayStart = new Date(`${dateKey}T00:00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+
+  const eventStart = new Date(event.start);
+  const eventEnd = new Date(event.end);
+
+  return eventEnd > dayStart && eventStart < dayEnd;
+}
+
+export function getCalendarEventsForDay(
+  data: CalendarResponse | null | undefined,
+  feeds: CalendarFeed[],
+  scope: PlannerScope,
+  dayKey: string,
+  todayKey: string,
+): CalEvent[] {
+  if (!data) return dayKey === todayKey ? [...MOCK_CAL_EVENTS] : [];
+
+  const visibleFeeds = new Map(feeds.filter((feed) => {
+    if (feed.hiddenByUser) return false;
+    if (scope === 'family') return feed.sharedWithFamily;
+    return feed.isOwner ? feed.enabled : feed.sharedWithFamily;
+  }).map((feed) => [feed.id, feed]));
+
+  return icalToCalEvents(data.events).flatMap((event, index) => {
+    const source = data.events[index];
+    const feed = source.feedId ? visibleFeeds.get(source.feedId) : undefined;
+    if ((source.feedId && !feed) || !eventOverlapsDateKey(source, dayKey)) return [];
+    return [feed?.display === 'background' ? { ...event, background: true } : event];
+  });
+}
+
+/** The current timed zone and the first zone that begins at or after it. */
+export function getNowZones(events: CalEvent[], hour: number) {
+  const zones = events
+    .filter((event) => event.background && !event.allDay)
+    .sort((a, b) => a.startHour - b.startHour);
+  const current = zones.find((zone) => hour >= zone.startHour && hour < zone.startHour + zone.duration) ?? null;
+  const after = current ? current.startHour + current.duration : hour;
+  const next = zones.find((zone) => zone !== current && zone.startHour >= after) ?? null;
+  return { current, next };
 }

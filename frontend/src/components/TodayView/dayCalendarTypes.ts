@@ -14,6 +14,9 @@ export interface CalEvent {
   duration: number;
   type: 'meeting' | 'personal' | 'vital' | 'task';
   allDay?: boolean;
+  /** Present only for an actual stored task placement. */
+  placedTaskId?: string;
+  completed?: boolean;
   busy?: boolean;
   investmentName?: string;
   color?: string;

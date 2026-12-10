@@ -23,10 +23,10 @@ import { useIsMobile, useViewportWidth } from '../../hooks/useViewport';
 import { useToast } from '../shared/Toast';
 import { TaskSheet } from '../shared/TaskSheet';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
-import type { CalEvent, PlacedTaskDragPreview } from './dayCalendarTypes';
-import type { CalendarEvent, Task } from '../../types';
+import type { PlacedTaskDragPreview } from './dayCalendarTypes';
+import type { Task } from '../../types';
 import { SideDrawer } from '../shared/SideDrawer';
-import { CalendarFeedSettings } from './CalendarFeedSettings';
+import { CalendarSettingsDrawer, useCalendarHours } from './CalendarSettingsDrawer';
 import {
   listCardStyle,
   listCardInnerStyle,
@@ -40,11 +40,11 @@ import {
 } from '../../calendar/calendarLimits';
 import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
 import { markRoutineConflicts } from './dayCalendarUtils';
-import { deadlineDayKey, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
+import { deadlineDayKey, decodePlacementOnDay, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
 import {
   calendarEventTypeForTask,
-  icalToCalEvents,
-  MOCK_CAL_EVENTS,
+  getCalendarEventsForDay,
+  getNowZones,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
 import { formatHourMinute, snapToGrid } from './dayCalendarUtils';
@@ -97,17 +97,6 @@ function resolveStickyDateKey(
     }
   }
   return prevDateKey;
-}
-
-function eventOverlapsDateKey(event: CalendarEvent, dateKey: string): boolean {
-  const dayStart = new Date(`${dateKey}T00:00:00`);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
-
-  const eventStart = new Date(event.start);
-  const eventEnd = new Date(event.end);
-
-  return eventEnd > dayStart && eventStart < dayEnd;
 }
 
 export interface TodayViewProps {
@@ -177,14 +166,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const [dayCount, setDayCount] = useState<DesktopCalendarDayCount>(() =>
     desktopCalendarDayCountFromStorage(readPlannerStorage(plannerScope, 'dayCount')),
   );
-  const [wakeUpHour, setWakeUpHour] = useState(() => {
-    const saved = readPlannerStorage(plannerScope, 'wakeUpHour');
-    return saved ? parseInt(saved, 10) : 5;
-  });
-  const [bedTimeHour, setBedTimeHour] = useState(() => {
-    const saved = readPlannerStorage(plannerScope, 'bedTimeHour');
-    return saved ? parseInt(saved, 10) : 23;
-  });
+  const calendarHours = useCalendarHours(plannerScope);
+  const { wakeUpHour, bedTimeHour } = calendarHours;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [captureValue, setCaptureValue] = useState('');
@@ -213,13 +196,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   useEffect(() => {
     writePlannerStorage(plannerScope, 'dayCount', dayCount.toString());
   }, [plannerScope, dayCount]);
-  useEffect(() => {
-    writePlannerStorage(plannerScope, 'wakeUpHour', wakeUpHour.toString());
-  }, [plannerScope, wakeUpHour]);
-  useEffect(() => {
-    writePlannerStorage(plannerScope, 'bedTimeHour', bedTimeHour.toString());
-  }, [plannerScope, bedTimeHour]);
-
   // Five columns need room next to the task list; fall back to two days in a narrow window.
   const calendarPaneWidth = viewportWidth - TASK_LIST_PANE_WIDTH_PX;
   const visibleDayCount = isMobile
@@ -287,27 +263,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const syncWarnings = calendarQuery.data?.syncWarnings || [];
 
   const { data: calendarFeeds = [] } = useCalendarFeeds();
-  const visibleFeedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const feed of calendarFeeds) {
-      if (feed.hiddenByUser) continue;
-      if (plannerScope === 'family') {
-        if (feed.sharedWithFamily) ids.add(feed.id);
-      } else {
-        // Me view: own enabled feeds + shared feeds
-        if (feed.isOwner && feed.enabled) ids.add(feed.id);
-        else if (!feed.isOwner && feed.sharedWithFamily) ids.add(feed.id);
-      }
-    }
-    return ids;
-  }, [calendarFeeds, plannerScope]);
-
-  /** Feeds drawn as background zones (an ideal-schedule calendar) rather than as events. */
-  const backgroundFeedIds = useMemo(
-    () => new Set(calendarFeeds.filter((f) => f.display === 'background').map((f) => f.id)),
-    [calendarFeeds],
-  );
-
   const handleRefresh = useCallback(() => {
     setShouldBustCache(true);
     // Reset the flag after a short delay so subsequent range changes use cache again
@@ -320,32 +275,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   // Build calendar events per day
   const eventsPerDay = useMemo(() => {
-    const scopedEvents = calendarQuery.data?.events
-      ? calendarQuery.data.events.filter(e => !e.feedId || visibleFeedIds.has(e.feedId))
-      : [];
-    const allRangeEvents = scopedEvents.length > 0 ? icalToCalEvents(scopedEvents) : [];
-
     return dateKeys.map((dateKey) => {
-      const dayIcalEvents: CalEvent[] = [];
-      for (const e of allRangeEvents) {
-        let ce: CalendarEvent | undefined;
-        if (e.id.startsWith('mirror-')) {
-          const docId = e.id.slice('mirror-'.length);
-          ce = calendarQuery.data?.events.find((ev) => ev.mirrorDocId === docId);
-        } else if (e.id.startsWith('ical-')) {
-          const idx = parseInt(e.id.replace('ical-', ''), 10);
-          ce = calendarQuery.data?.events[idx];
-        }
-        if (!ce || !eventOverlapsDateKey(ce, dateKey)) continue;
-        dayIcalEvents.push(ce.feedId && backgroundFeedIds.has(ce.feedId) ? { ...e, background: true } : e);
-      }
-
-      // Fallback logic
-      const baseEvents = calendarQuery.data !== null && calendarQuery.data !== undefined
-        ? dayIcalEvents
-        : (dateKey === todayKey ? MOCK_CAL_EVENTS : []);
-
-      const events: CalEvent[] = [...baseEvents];
+      const events = getCalendarEventsForDay(calendarQuery.data, calendarFeeds, plannerScope, dateKey, todayKey);
 
       for (const task of schedulableCalendarTasks) {
         const calType = calendarEventTypeForTask(task);
@@ -363,12 +294,15 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           }
           continue;
         }
-        if (task.placement && task.placement.date === dateKey) {
+        const placement = decodePlacementOnDay(task.placement, dateKey);
+        if (placement) {
           events.push({
             id: `task-${task.id}`,
             title: task.title,
-            startHour: task.placement.startHour,
-            duration: task.placement.duration,
+            startHour: placement.startHour,
+            duration: placement.duration,
+            allDay: placement.allDay,
+            placedTaskId: task.id,
             type: calType,
             investmentName: investments.find(i => i.id === task.investmentId)?.name,
             ...(routineTaskIds.has(task.id) ? { routine: 'current' as const, taskId: task.id } : {}),
@@ -392,7 +326,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         const occurrenceKey = deadlineDayKey(task.deadline);
         if (!occurrenceKey || !task.usualTime || dateKey <= occurrenceKey) continue;
         if (!projectOccurrences(task.recurrence, occurrenceKey, lastDateKey).includes(dateKey)) continue;
-        if (task.placement?.date === dateKey) continue;
+        if (decodePlacementOnDay(task.placement, dateKey)) continue;
         events.push({
           id: `routine-${task.id}-${dateKey}`,
           title: task.title,
@@ -407,7 +341,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
       return markRoutineConflicts(events);
     });
-  }, [dateKeys, calendarQuery.data, visibleFeedIds, backgroundFeedIds, schedulableCalendarTasks, routineTasks, routineTaskIds, todayKey, placedTaskDragPreview, isMobile]);
+  }, [dateKeys, calendarQuery.data, calendarFeeds, plannerScope, schedulableCalendarTasks, routineTasks, routineTaskIds, todayKey, placedTaskDragPreview, isMobile]);
 
   // Minute tick for the "Now" bar.
   const [nowTick, setNowTick] = useState(() => new Date());
@@ -420,14 +354,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const nowBar = useMemo(() => {
     const idx = dateKeys.indexOf(todayKey);
     if (idx === -1) return null;
-    const zones = (eventsPerDay[idx] ?? [])
-      .filter((e) => e.background && !e.allDay)
-      .sort((a, b) => a.startHour - b.startHour);
-    if (zones.length === 0) return null;
     const h = nowTick.getHours() + nowTick.getMinutes() / 60;
-    const current = zones.find((z) => h >= z.startHour && h < z.startHour + z.duration) ?? null;
-    const after = current ? current.startHour + current.duration : h;
-    const next = zones.find((z) => z !== current && z.startHour >= after) ?? null;
+    const { current, next } = getNowZones(eventsPerDay[idx] ?? [], h);
     if (!current && !next) return null;
     return { current, next };
   }, [dateKeys, todayKey, eventsPerDay, nowTick]);
@@ -590,7 +518,11 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const handleTaskDrop = useCallback((taskId: string, startHour: number, dateKey: string) => {
     const task = calendarTasksById.get(taskId);
     if (!task) return;
-    const duration = task.placement?.duration ?? defaultPlacementDurationHoursForTaskSize(task.size);
+    const placement = task.placement;
+    const fromAllDay = placement && decodePlacementOnDay(placement, placement.date)?.allDay;
+    const duration = fromAllDay && placement.duration >= 23.9
+      ? 2
+      : placement?.duration ?? defaultPlacementDurationHoursForTaskSize(task.size);
     const clampedStart = Math.max(wakeUpHour, Math.min(startHour, bedTimeHour - duration));
     updateTask.mutate({
       id: taskId,
@@ -1218,40 +1150,12 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         />
       )}
 
-      <SideDrawer open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} title="Calendar Settings">
-        <div style={{ display: 'grid', gap: '20px', padding: '16px' }}>
-          <div>
-            <label style={settingLabelStyle}>Wake Up (Hour 0-23)</label>
-            <input 
-              type="number" 
-              min="0" 
-              max="23" 
-              value={wakeUpHour} 
-              onChange={e => setWakeUpHour(parseInt(e.target.value, 10) || 0)}
-              style={settingInputStyle}
-            />
-          </div>
-          <div>
-            <label style={settingLabelStyle}>Go to Bed (Hour 0-23)</label>
-            <input 
-              type="number" 
-              min="0" 
-              max="23" 
-              value={bedTimeHour} 
-              onChange={e => setBedTimeHour(parseInt(e.target.value, 10) || 0)}
-              style={settingInputStyle}
-            />
-          </div>
-          <div style={{ fontSize: '13px', color: '#6b7280', lineHeight: 1.5 }}>
-            Adjusting these will change the visible range of your daily calendar.
-          </div>
-          {plannerScope === 'me' && (
-            <div style={{ borderTop: '1px solid #E7E3DF', paddingTop: '16px' }}>
-              <CalendarFeedSettings />
-            </div>
-          )}
-        </div>
-      </SideDrawer>
+      <CalendarSettingsDrawer
+        open={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        hours={calendarHours}
+        showFeeds={plannerScope === 'me'}
+      />
 
     </div>
   );
@@ -1326,22 +1230,4 @@ const triageImportanceVitalActiveStyle: React.CSSProperties = {
   background: '#EA6657',
   borderColor: '#EA6657',
   color: '#fff',
-};
-
-const settingLabelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '14px',
-  fontWeight: 500,
-  color: '#1D212B',
-  marginBottom: '6px',
-};
-
-const settingInputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '10px 12px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
-  fontSize: '14px',
-  fontFamily: 'inherit',
-  boxSizing: 'border-box',
 };
