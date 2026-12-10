@@ -1,13 +1,12 @@
+import { useRef } from 'react';
 import type { Task } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
 import {
   collapsedTaskMetaLineStyle,
   formatCollapsedTaskMetaLine,
   formatTaskDeadlineForMeta,
-  formatTaskSizeForUi,
-  sizeBadgeStyle,
 } from '../shared/collapsedTaskMeta';
-import { InlineEditableTitle } from '../shared/InlineEditableTitle';
+import { InlineEditableTitle, type InlineEditableTitleHandle } from '../shared/InlineEditableTitle';
 import { onExpandedTaskHeaderBackgroundClick } from '../shared/expandedTaskHeader';
 import { TaskCollapsedSharingIndicator } from '../shared/TaskCollapsedSharingIndicator';
 import {
@@ -37,6 +36,7 @@ export function ProjectDetailTaskRow({
   viewerUid: string;
   viewerEmail: string | null | undefined;
 }) {
+  const titleEditorRef = useRef<InlineEditableTitleHandle>(null);
   const editing = expandedTaskId === task.id;
   const deadlineStr = formatTaskDeadlineForMeta(task.deadline);
   const collapsedMeta = formatCollapsedTaskMetaLine({
@@ -55,6 +55,7 @@ export function ProjectDetailTaskRow({
   return (
     <div style={{ marginBottom: '6px' }}>
       <div
+        data-task-row-id={task.id}
         draggable
         onDragStart={handleDragStart}
         onClick={(e) =>
@@ -84,6 +85,7 @@ export function ProjectDetailTaskRow({
         >
           {editing ? (
             <InlineEditableTitle
+              ref={titleEditorRef}
               taskId={task.id}
               initialTitle={task.title}
               style={{ fontSize: '13px', color: '#1D212B', fontWeight: 500 }}
@@ -103,12 +105,10 @@ export function ProjectDetailTaskRow({
           viewerUid={viewerUid}
           viewerEmail={viewerEmail}
         />
-        {task.size && (
-          <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-        )}
       </div>
       {editing && (
         <TaskEditPanel
+          titleEditorRef={titleEditorRef}
           task={task}
           onClose={() => onExpandedTaskIdChange(null)}
           onComplete={onComplete}

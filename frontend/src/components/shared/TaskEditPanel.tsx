@@ -1,7 +1,7 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, type RefObject } from 'react';
 import { X, Trash2, Check, Snowflake, Calendar, Clock, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { Task, RecurrenceRule, Classification, Priority, TaskSize } from '../../types';
+import type { Task, RecurrenceRule, Classification, Priority } from '../../types';
 import { useUpdateTask, useDeleteTask } from '../../hooks/useTasks';
 import { useInvestments } from '../../hooks/useInvestments';
 import { useInitiatives } from '../../hooks/useInitiatives';
@@ -21,20 +21,21 @@ import {
   type RecurrenceMode,
 } from './taskEditPanelModel';
 import { getTaskCreatorUid, isFamilyInvestment } from '../../taskPolicy';
-import { formatTaskSizeForUi } from './collapsedTaskMeta';
 import { TASK_TITLE_FIELD_RIGHT_INSET_PX } from './taskTitleFieldConstants';
+import type { InlineEditableTitleHandle } from './InlineEditableTitle';
 
 interface TaskEditPanelProps {
   task: Task;
   onClose: () => void;
   onComplete?: (id: string) => void;
   onIcebox?: (id: string) => void;
+  titleEditorRef?: RefObject<InlineEditableTitleHandle | null>;
   /** When true, removes top border so the panel flows seamlessly from a hidden collapsed row. */
   seamless?: boolean;
 }
 
-export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox, seamless }: TaskEditPanelProps) {
-  const updateTask = useUpdateTask();
+export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditorRef, seamless }: TaskEditPanelProps) {
+  const { mutateAsync: updateTask } = useUpdateTask();
   const deleteTask = useDeleteTask();
   const { data: investments = [] } = useInvestments('active');
   const normalizedRecurrence = normalizeRecurrence(task.recurrence);
@@ -63,7 +64,6 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
 
   // v2 fields
   const [vital, setVital] = useState(task.vital);
-  const [size, setSize] = useState<TaskSize | null>(task.size);
   const [investmentId, setInvestmentId] = useState<string | null>(task.investmentId);
   const [initiativeId, setInitiativeId] = useState<string | null>(task.initiativeId);
   const { data: initiatives = [] } = useInitiatives(investmentId ?? undefined);
@@ -92,7 +92,11 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const autosaveTimeoutRef = useRef<number | null>(null);
   const savedStateRef = useRef<EditableTaskState>(buildEditableState(task));
-  const latestSaveIdRef = useRef(0);
+  const pendingSaveRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const pendingScheduleRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const savingDraftRef = useRef(false);
+  const completingRef = useRef(false);
+  const [completing, setCompleting] = useState(false);
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const titleRowRef = useRef<HTMLDivElement>(null);
@@ -178,7 +182,6 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
       excludeFromFamily,
       familyPinned,
       vital,
-      size,
       investmentId,
       initiativeId,
     };
@@ -200,7 +203,6 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     excludeFromFamily,
     familyPinned,
     vital,
-    size,
     investmentId,
     initiativeId,
   ]);
@@ -221,30 +223,32 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     if (current.familyPinned !== saved.familyPinned) data.familyPinned = current.familyPinned;
     // v2 fields
     if (current.vital !== saved.vital) data.vital = current.vital;
-    if (current.size !== saved.size) data.size = current.size;
     if (current.investmentId !== saved.investmentId) data.investmentId = current.investmentId;
     if (current.initiativeId !== saved.initiativeId) data.initiativeId = current.initiativeId;
     return data;
   }, [seamless]);
 
   const persistDraft = useCallback(
-    async (current: EditableTaskState) => {
-      const data = buildUpdateData(current);
-      if (Object.keys(data).length === 0) return;
-
-      const saveId = ++latestSaveIdRef.current;
-      setSaveState('saving');
-      try {
-        await updateTask.mutateAsync({ id: task.id, data });
-        savedStateRef.current = current;
-        if (latestSaveIdRef.current === saveId) {
+    (current: EditableTaskState) => {
+      const save = pendingSaveRef.current.then(async () => {
+        const data = buildUpdateData(current);
+        if (Object.keys(data).length === 0) return true;
+        savingDraftRef.current = true;
+        setSaveState('saving');
+        try {
+          await updateTask({ id: task.id, data });
+          savedStateRef.current = current;
           setSaveState('saved');
-        }
-      } catch {
-        if (latestSaveIdRef.current === saveId) {
+          return true;
+        } catch {
           setSaveState('error');
+          return false;
+        } finally {
+          savingDraftRef.current = false;
         }
-      }
+      });
+      pendingSaveRef.current = save;
+      return save;
     },
     [buildUpdateData, task.id, updateTask],
   );
@@ -254,15 +258,11 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
       window.clearTimeout(autosaveTimeoutRef.current);
       autosaveTimeoutRef.current = null;
     }
-    const current = buildCurrentState();
-    void persistDraft(current);
+    return persistDraft(buildCurrentState());
   }, [buildCurrentState, persistDraft]);
 
-  useEffect(() => {
-    if (autosaveTimeoutRef.current !== null) {
-      window.clearTimeout(autosaveTimeoutRef.current);
-      autosaveTimeoutRef.current = null;
-    }
+  const syncSavedTask = useEffectEvent(() => {
+    if (completingRef.current || savingDraftRef.current || autosaveTimeoutRef.current !== null) return;
     const initialDeadline = parseDeadline(task.deadline);
     const normalizedRecurrence = normalizeRecurrence(task.recurrence);
     savedStateRef.current = buildEditableState(task);
@@ -284,7 +284,6 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     setExcludeFromFamily(task.excludeFromFamily);
     setFamilyPinned(task.familyPinned);
     setVital(task.vital);
-    setSize(task.size);
     setInvestmentId(task.investmentId);
     setInitiativeId(task.initiativeId);
     setRecMode(recurrenceToMode(normalizedRecurrence));
@@ -306,53 +305,79 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
     setCustomDays(
       normalizedRecurrence?.freq === 'custom' && normalizedRecurrence.days ? normalizedRecurrence.days : [],
     );
+  });
+
+  useEffect(() => {
+    syncSavedTask();
   }, [task]);
 
   useEffect(() => {
+    if (completingRef.current) return;
     const current = buildCurrentState();
     const data = buildUpdateData(current);
     if (autosaveTimeoutRef.current !== null) {
       window.clearTimeout(autosaveTimeoutRef.current);
       autosaveTimeoutRef.current = null;
     }
-    if (Object.keys(data).length === 0) {
-      setSaveState((prev) => (prev === 'error' ? 'error' : prev));
-      return;
-    }
+    if (!savingDraftRef.current && Object.keys(data).length === 0) return;
     autosaveTimeoutRef.current = window.setTimeout(() => {
       autosaveTimeoutRef.current = null;
       void persistDraft(current);
     }, 900);
-    return () => {
-      if (autosaveTimeoutRef.current !== null) {
-        window.clearTimeout(autosaveTimeoutRef.current);
-        autosaveTimeoutRef.current = null;
-      }
-    };
   }, [buildCurrentState, buildUpdateData, persistDraft]);
 
-  useEffect(
-    () => () => {
-      if (autosaveTimeoutRef.current !== null) {
-        window.clearTimeout(autosaveTimeoutRef.current);
-        autosaveTimeoutRef.current = null;
-        const current = buildCurrentState();
-        void persistDraft(current);
-      }
-    },
-    [buildCurrentState, persistDraft],
-  );
+  const saveOnUnmount = useEffectEvent(() => {
+    if (autosaveTimeoutRef.current !== null) void flushAutosave();
+  });
+  useEffect(() => () => saveOnUnmount(), []);
 
   // Escape closes the panel (saving first), unless a native picker or select has focus handling of its own.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || completingRef.current) return;
       flushAutosave();
       onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [flushAutosave, onClose]);
+
+  const handleComplete = async () => {
+    if (!onComplete || completingRef.current) return;
+    completingRef.current = true;
+    setCompleting(true);
+    const [draftSaved, titleSaved, scheduleSaved] = await Promise.all([
+      flushAutosave(),
+      titleEditorRef?.current?.save() ?? true,
+      pendingScheduleRef.current,
+    ]);
+    if (draftSaved && titleSaved && scheduleSaved) {
+      onComplete(task.id);
+      onClose();
+    } else {
+      setSaveState('error');
+    }
+    completingRef.current = false;
+    setCompleting(false);
+  };
+
+  const saveSchedule = (placement: Task['placement']) => {
+    const save = flushAutosave().then(async (draftSaved) => {
+      if (!draftSaved) return false;
+      setSaveState('saving');
+      try {
+        await updateTask({ id: task.id, data: { placement } });
+        setSaveState('saved');
+        return true;
+      } catch {
+        setSaveState('error');
+        return false;
+      }
+    });
+    pendingSaveRef.current = save;
+    pendingScheduleRef.current = save;
+    return save;
+  };
 
   const handleDelete = () => {
     deleteTask.mutate(task.id);
@@ -423,9 +448,10 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
   };
 
   return (
-    <div
+    <fieldset
+      disabled={completing}
       className={cn(
-        'p-4 bg-card animate-in slide-in-from-top-2 duration-200',
+        'min-w-0 p-3 bg-card animate-in slide-in-from-top-2 duration-200',
         !seamless && 'border-t border-border',
       )}
       onClick={(e) => e.stopPropagation()}
@@ -462,7 +488,7 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
         </div>
       )}
 
-      {/* Row 2: vital? | time/effort | investment chip */}
+      {/* Vital and investment */}
       <div className="mb-4">
         <div className="flex flex-wrap items-center gap-3">
           <label
@@ -480,29 +506,14 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
             <span className={cn('text-[13px] font-medium', vital === true ? 'text-white' : 'text-foreground')}>Vital?</span>
           </label>
 
-          <select
-            value={size ?? ''}
-            onChange={(e) => setSize((e.target.value || null) as TaskSize | null)}
-            className={cn(
-              'h-8 px-3 text-[13px] rounded-md min-w-[100px]',
-              'bg-card border border-input text-foreground',
-              'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
-            )}
-          >
-            <option value="">Size</option>
-            <option value="S">{formatTaskSizeForUi('S')}</option>
-            <option value="M">{formatTaskSizeForUi('M')}</option>
-            <option value="L">{formatTaskSizeForUi('L')}</option>
-          </select>
-
           {investmentId && selectedInvestment ? (
             <span
               className={cn(
-                'inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium',
+                'inline-flex max-w-full items-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium',
                 'bg-[#EA6657]/10 text-[#EA6657] border border-[#EA6657]/20',
               )}
             >
-              {selectedInvestment.name}
+              <span className="truncate">{selectedInvestment.name}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -511,14 +522,14 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
                   setExcludeFromFamily(false);
                   setResponsibleUids([creatorUid]);
                 }}
-                className="p-0.5 hover:bg-[#EA6657]/20 rounded transition-colors"
+                className="shrink-0 p-0.5 hover:bg-[#EA6657]/20 rounded transition-colors"
                 title="Remove investment"
               >
                 <X className="w-3 h-3" />
               </button>
             </span>
           ) : (
-            <div className="relative">
+            <div className="relative max-w-full">
               <select
                 value=""
                 onChange={(e) => {
@@ -534,7 +545,7 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
                   }
                 }}
                 className={cn(
-                  'h-8 pl-7 pr-3 text-[13px] rounded-md appearance-none cursor-pointer',
+                  'h-8 max-w-full pl-7 pr-3 text-[13px] rounded-md appearance-none cursor-pointer',
                   'bg-card border border-input text-foreground',
                   'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
                 )}
@@ -736,21 +747,21 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
         </div>
       )}
 
-      <TaskScheduleSection key={task.id} task={task} />
+      <TaskScheduleSection key={task.id} task={task} onSave={saveSchedule} />
 
-      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0 pt-2 border-t border-border">
         {!confirmingDelete ? (
           <button
             type="button"
             onClick={() => setConfirmingDelete(true)}
             className={cn(
-              'flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-md text-[13px]',
+              'flex items-center justify-center gap-1 h-10 px-1 rounded-md text-[12px]',
               'text-destructive/70 hover:text-destructive hover:bg-destructive/10',
               'transition-all duration-150',
             )}
             title="Delete task"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
             Delete
           </button>
         ) : (
@@ -776,44 +787,55 @@ export function TaskEditPanel({ task, onClose, onComplete: _onComplete, onIcebox
               onClose();
             }}
             className={cn(
-              'flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-md text-[13px]',
+              'flex items-center justify-center gap-1 h-10 px-1 rounded-md text-[12px]',
               'text-muted-foreground hover:text-foreground hover:bg-secondary',
               'transition-all duration-150',
             )}
             title="Move to the icebox"
           >
-            <Snowflake className="w-4 h-4" />
+            <Snowflake className="w-3.5 h-3.5" />
             Icebox
           </button>
         )}
 
-        <div className="text-[11px] text-muted-foreground min-w-[50px]">
-          {saveState === 'saving' && (
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              flushAutosave();
+              onClose();
+            }}
+            className="h-10 px-1 rounded-md text-[12px] font-medium text-foreground hover:bg-secondary"
+          >
+            Close
+          </button>
+          {onComplete && (
+            <button
+              type="button"
+              onClick={handleComplete}
+              className="inline-flex h-10 items-center gap-1 rounded-md bg-primary px-2 text-[12px] font-semibold text-primary-foreground disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Complete
+            </button>
+          )}
+        </div>
+        <div className="basis-full text-[11px] text-muted-foreground" aria-live="polite">
+          {(completing || saveState === 'saving') && (
             <span className="flex items-center gap-1">
               <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-pulse" />
               Saving...
             </span>
           )}
-          {saveState === 'saved' && (
+          {!completing && saveState === 'saved' && (
             <span className="flex items-center gap-1 text-emerald-600">
               <Check className="w-3 h-3" />
               Saved
             </span>
           )}
-          {saveState === 'error' && <span className="text-destructive">Save failed</span>}
+          {!completing && saveState === 'error' && <span className="text-destructive">Save failed</span>}
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            flushAutosave();
-            onClose();
-          }}
-          className="ml-auto h-10 px-4 rounded-md border border-border text-[13px] font-medium text-foreground hover:bg-secondary"
-        >
-          Done
-        </button>
       </div>
-    </div>
+    </fieldset>
   );
 }

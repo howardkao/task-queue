@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { CalendarClock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Task } from '../../types';
-import { useUpdateTask } from '../../hooks/useTasks';
 import { defaultPlacementDurationHoursForTaskSize } from '../../lib/taskSizePlacement';
 import { readPlannerStorage } from '../../plannerStorage';
 import { addDays, toDateKey } from '../TodayView/todayDateUtils';
@@ -71,10 +70,13 @@ const quietButtonClass = 'h-10 px-3 text-[13px] font-medium rounded-md border bo
  * Put a task on the calendar, move it, or take it off, without dragging.
  * This is the only way to schedule on a phone, where the task list covers the calendar.
  */
-export function TaskScheduleSection({ task }: { task: Task }) {
-  const updateTask = useUpdateTask();
+export function TaskScheduleSection({ task, onSave }: {
+  task: Task;
+  onSave: (placement: Task['placement']) => Promise<boolean>;
+}) {
   const placement = task.placement ?? null;
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [date, setDate] = useState(() => placement?.date ?? toDateKey(new Date()));
   const [time, setTime] = useState(() => hourToTimeValue(placement?.startHour ?? defaultStartHour()));
   const [duration, setDuration] = useState(
@@ -87,17 +89,20 @@ export function TaskScheduleSection({ task }: { task: Task }) {
     ? DURATION_OPTIONS
     : [...DURATION_OPTIONS, { hours: duration, label: formatDuration(duration) }].sort((a, b) => a.hours - b.hours);
 
-  const save = () => {
+  const save = async () => {
     if (!date || !time) return;
     const { start, end } = plannerDayBounds();
     const startHour = Math.min(Math.max(timeValueToHour(time), start), Math.max(start, end - duration));
-    updateTask.mutate({ id: task.id, data: { placement: { date, startHour, duration } } });
-    setTime(hourToTimeValue(startHour));
-    setOpen(false);
+    setSaving(true);
+    if (await onSave({ date, startHour, duration })) {
+      setTime(hourToTimeValue(startHour));
+      setOpen(false);
+    }
+    setSaving(false);
   };
 
   const remove = () => {
-    updateTask.mutate({ id: task.id, data: { placement: null } });
+    void onSave(null);
     setOpen(false);
   };
 
@@ -181,7 +186,7 @@ export function TaskScheduleSection({ task }: { task: Task }) {
         <button
           type="button"
           className="h-10 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
-          disabled={!date || !time || updateTask.isPending}
+          disabled={!date || !time || saving}
           onClick={save}
         >
           {placement ? 'Save' : 'Put on calendar'}

@@ -24,16 +24,15 @@ import { useToast } from '../shared/Toast';
 import { TaskSheet } from '../shared/TaskSheet';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
 import type { CalEvent, PlacedTaskDragPreview } from './dayCalendarTypes';
-import type { CalendarEvent, Task, TaskSize } from '../../types';
+import type { CalendarEvent, Task } from '../../types';
 import { SideDrawer } from '../shared/SideDrawer';
-import { DueSoonSidebar } from './DueSoonSidebar';
 import { CalendarFeedSettings } from './CalendarFeedSettings';
 import {
   listCardStyle,
   listCardInnerStyle,
   listCardTitleStyle,
 } from '../shared/listCardStyles';
-import { formatTaskSizeForUi, sizeBadgeStyle } from '../shared/collapsedTaskMeta';
+import { TaskRowMeta } from '../shared/TaskRowMeta';
 import {
   clampStartDateForCalendarScroll,
   isCalendarScrollAtFutureLimit,
@@ -41,7 +40,7 @@ import {
 } from '../../calendar/calendarLimits';
 import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
 import { markRoutineConflicts } from './dayCalendarUtils';
-import { deadlineDayKey, isTriaged, projectOccurrences } from '@task-queue/shared';
+import { deadlineDayKey, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
 import {
   calendarEventTypeForTask,
   icalToCalEvents,
@@ -117,7 +116,7 @@ export interface TodayViewProps {
   onOpenInbox?: () => void;
 }
 
-const TASK_LIST_PANE_WIDTH_PX = 600;
+const TASK_LIST_PANE_WIDTH_PX = 560;
 const MIN_DAY_COLUMN_WIDTH_PX = 140;
 
 export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: TodayViewProps) {
@@ -156,34 +155,14 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     if (saved === 'vital' || saved === 'other') return saved;
     return 'vital';
   });
-  const [sidebarOnlySmall, setSidebarOnlySmall] = useState(() =>
-    readPlannerStorage(plannerScope, 'sidebarOnlySmall') === '1',
-  );
-  const dueSoonForSidebar = useMemo(
-    () => (sidebarOnlySmall ? dueSoonTasks.filter((t) => t.size === 'S') : dueSoonTasks),
-    [dueSoonTasks, sidebarOnlySmall],
-  );
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const listPaneScrollRef = useRef<HTMLDivElement>(null);
   const taskDrawerScrollRef = useRef<HTMLDivElement>(null);
 
-  const sidebarListTasks = useMemo(() => {
-    const base = sidebarMode === 'vital' ? scopedVitalTasks : scopedOtherTasks;
-    return sidebarOnlySmall ? base.filter((t) => t.size === 'S') : base;
-  }, [sidebarMode, scopedVitalTasks, scopedOtherTasks, sidebarOnlySmall]);
-
+  const sidebarListTasks = sidebarMode === 'vital' ? scopedVitalTasks : scopedOtherTasks;
   const listScrollStabilizeKey = useMemo(
-    () =>
-      [
-        expandedTaskId,
-        sidebarMode,
-        sidebarOnlySmall,
-        sidebarListTasks
-          .map((t) => `${t.id}:${t.investmentId ?? ''}:${t.vital === true ? 1 : t.vital === false ? 0 : 'u'}:${t.deadline ?? ''}:${t.size ?? ''}`)
-          .join('|'),
-        dueSoonForSidebar.map((t) => `${t.id}:${t.deadline ?? ''}`).join('|'),
-      ].join('\n'),
-    [expandedTaskId, sidebarMode, sidebarOnlySmall, sidebarListTasks, dueSoonForSidebar],
+    () => [sidebarMode, ...sidebarListTasks.map((t) => `${t.id}:${t.investmentId ?? ''}:${t.deadline ?? ''}`)].join('|'),
+    [sidebarMode, sidebarListTasks],
   );
 
   const getTaskListScrollParent = useCallback(
@@ -194,7 +173,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   usePreserveExpandedTaskRowScroll(expandedTaskId, getTaskListScrollParent, listScrollStabilizeKey);
   const dayGridElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const [placedTaskDragPreview, setPlacedTaskDragPreview] = useState<PlacedTaskDragPreview | null>(null);
-  const sidebarDropDurationHoursRef = useRef(2);
+  const sidebarDropDurationHoursRef = useRef(defaultPlacementDurationHoursForTaskSize(null));
   const [dayCount, setDayCount] = useState<DesktopCalendarDayCount>(() =>
     desktopCalendarDayCountFromStorage(readPlannerStorage(plannerScope, 'dayCount')),
   );
@@ -220,9 +199,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   useEffect(() => {
     writePlannerStorage(plannerScope, 'sidebarMode', sidebarMode);
   }, [plannerScope, sidebarMode]);
-  useEffect(() => {
-    writePlannerStorage(plannerScope, 'sidebarOnlySmall', sidebarOnlySmall ? '1' : '0');
-  }, [plannerScope, sidebarOnlySmall]);
   /** After autosave, follow Vital/Other tab to match expanded task so it stays in-list before paint. */
   useLayoutEffect(() => {
     if (!expandedTaskId) return;
@@ -234,14 +210,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     }
   }, [expandedTaskId, allListTasks, sidebarMode]);
 
-  /** If "only S" hides the expanded task, turn the filter off instead of closing the card. */
-  useLayoutEffect(() => {
-    if (!expandedTaskId || !sidebarOnlySmall) return;
-    const expanded = allListTasks.find((t) => t.id === expandedTaskId);
-    if (expanded && expanded.size !== 'S') {
-      setSidebarOnlySmall(false);
-    }
-  }, [expandedTaskId, sidebarOnlySmall, allListTasks]);
   useEffect(() => {
     writePlannerStorage(plannerScope, 'dayCount', dayCount.toString());
   }, [plannerScope, dayCount]);
@@ -287,6 +255,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const dateKeysRef = useRef(dateKeys);
   dateKeysRef.current = dateKeys;
   const todayKey = toDateKey(new Date());
+  const dueById = useMemo(
+    () => new Map([...allListTasks, ...scopedInboxTasks].map((task) => [task.id, getTaskDueInfo(task.deadline, todayKey)])),
+    [allListTasks, scopedInboxTasks, todayKey],
+  );
 
   const updateTask = useUpdateTask();
 
@@ -301,17 +273,14 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     return map;
   }, [allListTasks, dueSoonTasks, routineTasks]);
 
-  const canDragDueSoonTask = useCallback((task: Task) => isTriaged(task), []);
-
   const schedulableCalendarTasks = useMemo(() => {
-    const fromDueSoon = dueSoonTasks.filter(canDragDueSoonTask);
     const byId = new Map<string, Task>();
     // Routines show at their usual time even before triage.
-    for (const t of [...allListTasks, ...fromDueSoon, ...routineTasks]) {
+    for (const t of [...allListTasks, ...routineTasks]) {
       byId.set(t.id, t);
     }
     return [...byId.values()];
-  }, [allListTasks, dueSoonTasks, routineTasks, canDragDueSoonTask]);
+  }, [allListTasks, routineTasks]);
 
   const calendarQuery = useEventsForRange(dateKeys[0], Math.max(dateKeys.length, 1), shouldBustCache);
   const apiConfigured = calendarQuery.isConfigured;
@@ -344,10 +313,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     // Reset the flag after a short delay so subsequent range changes use cache again
     setTimeout(() => setShouldBustCache(false), 1000);
   }, []);
-
-  const handleInboxSetSize = useCallback((id: string, taskSize: TaskSize) => {
-    triageTask.mutate({ id, size: taskSize });
-  }, [triageTask]);
 
   const handleInboxSetVital = useCallback((id: string, taskVital: boolean) => {
     triageTask.mutate({ id, vital: taskVital });
@@ -582,21 +547,22 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     [dateKeys],
   );
 
-  // On a phone, a task tapped on the calendar opens right there instead of in the task list.
+  // The calendar opens the sheet on phones or when a task has no Vital/Other row.
   const [calendarTaskId, setCalendarTaskId] = useState<string | null>(null);
-  const calendarTask = useMemo(
-    () => (calendarTaskId ? [...allListTasks, ...dueSoonTasks].find((t) => t.id === calendarTaskId) ?? null : null),
-    [calendarTaskId, allListTasks, dueSoonTasks],
+  const calendarTasksById = useMemo(
+    () => new Map([...dueSoonTasks, ...routineTasks, ...allListTasks].map((task) => [task.id, task])),
+    [allListTasks, dueSoonTasks, routineTasks],
   );
+  const calendarTask = calendarTaskId ? calendarTasksById.get(calendarTaskId) : undefined;
   const completeTask = useCompleteTask();
   const iceboxTask = useIceboxTask();
 
   const focusPlacedTaskInList = useCallback(
     (taskId: string) => {
-      const task = [...allListTasks, ...dueSoonTasks].find((t) => t.id === taskId);
+      const task = calendarTasksById.get(taskId);
       if (!task) return;
 
-      if (isMobile) {
+      if (isMobile || task.vital == null) {
         setCalendarTaskId(taskId);
         return;
       }
@@ -604,26 +570,25 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
       setSidebarMode(task.vital === true ? 'vital' : 'other');
 
       setExpandedTaskId(taskId);
-      if (isMobile) setDrawerOpen(true);
 
       requestAnimationFrame(() => {
         const safe = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(taskId) : taskId;
         document.querySelector(`[data-task-row-id="${safe}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
     },
-    [allListTasks, dueSoonTasks, isMobile],
+    [calendarTasksById, isMobile],
   );
 
   const handleSidebarCalendarDragStart = useCallback((task: Task) => {
-    sidebarDropDurationHoursRef.current = defaultPlacementDurationHoursForTaskSize(task.size);
+    sidebarDropDurationHoursRef.current = task.placement?.duration ?? defaultPlacementDurationHoursForTaskSize(task.size);
   }, []);
 
   const handleSidebarCalendarDragEnd = useCallback(() => {
-    sidebarDropDurationHoursRef.current = 2;
+    sidebarDropDurationHoursRef.current = defaultPlacementDurationHoursForTaskSize(null);
   }, []);
 
   const handleTaskDrop = useCallback((taskId: string, startHour: number, dateKey: string) => {
-    const task = [...allListTasks, ...dueSoonTasks].find(t => t.id === taskId);
+    const task = calendarTasksById.get(taskId);
     if (!task) return;
     const duration = task.placement?.duration ?? defaultPlacementDurationHoursForTaskSize(task.size);
     const clampedStart = Math.max(wakeUpHour, Math.min(startHour, bedTimeHour - duration));
@@ -637,10 +602,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         },
       },
     });
-  }, [allListTasks, dueSoonTasks, updateTask, wakeUpHour, bedTimeHour]);
+  }, [calendarTasksById, updateTask, wakeUpHour, bedTimeHour]);
 
   const handleTaskMove = useCallback((taskId: string, startHour: number, dateKey: string) => {
-    const task = [...allListTasks, ...dueSoonTasks].find(t => t.id === taskId);
+    const task = calendarTasksById.get(taskId);
     if (!task || !task.placement) return;
     updateTask.mutate({
       id: taskId,
@@ -648,10 +613,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         placement: { ...task.placement, startHour, date: dateKey },
       },
     });
-  }, [allListTasks, dueSoonTasks, updateTask]);
+  }, [calendarTasksById, updateTask]);
 
   const handleTaskAllDayMove = useCallback((taskId: string, dateKey: string) => {
-    const task = [...allListTasks, ...dueSoonTasks].find(t => t.id === taskId);
+    const task = calendarTasksById.get(taskId);
     if (!task) return;
     const base = task.placement ?? { date: dateKey, startHour: 0, duration: 24 };
     updateTask.mutate({
@@ -660,10 +625,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         placement: { ...base, date: dateKey },
       },
     });
-  }, [allListTasks, dueSoonTasks, updateTask]);
+  }, [calendarTasksById, updateTask]);
 
   const handleTaskResize = useCallback((taskId: string, duration: number) => {
-    const task = [...allListTasks, ...dueSoonTasks].find(t => t.id === taskId);
+    const task = calendarTasksById.get(taskId);
     if (!task || !task.placement) return;
     updateTask.mutate({
       id: taskId,
@@ -671,7 +636,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         placement: { ...task.placement, duration },
       },
     });
-  }, [allListTasks, dueSoonTasks, updateTask]);
+  }, [calendarTasksById, updateTask]);
 
   const handleTaskRemove = useCallback((taskId: string) => {
     updateTask.mutate({
@@ -698,7 +663,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     </button>
   );
 
-  const unplacedDueCount = dueSoonForSidebar.filter(
+  const unplacedDueCount = dueSoonTasks.filter(
     (task) => !task.placement && isOverdueOrDueToday(task.deadline),
   ).length;
 
@@ -706,13 +671,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     (mode: SidebarMode) => {
       if (mode === sidebarMode) return;
       if (expandedTaskId) {
-        const nextBase = mode === 'vital' ? scopedVitalTasks : scopedOtherTasks;
-        const nextList = sidebarOnlySmall ? nextBase.filter((t) => t.size === 'S') : nextBase;
-        const inMain = nextList.some((t) => t.id === expandedTaskId);
-        const inDueSoon = dueSoonForSidebar.some((t) => t.id === expandedTaskId);
-        if (!inMain && !inDueSoon) {
-          setExpandedTaskId(null);
-        }
+        const nextList = mode === 'vital' ? scopedVitalTasks : scopedOtherTasks;
+        if (!nextList.some((t) => t.id === expandedTaskId)) setExpandedTaskId(null);
       }
       setSidebarMode(mode);
     },
@@ -721,8 +681,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
       expandedTaskId,
       scopedVitalTasks,
       scopedOtherTasks,
-      sidebarOnlySmall,
-      dueSoonForSidebar,
     ],
   );
 
@@ -738,19 +696,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   const sidebarContent = (
     <>
-      {dueSoonForSidebar.length > 0 && (
-        <DueSoonSidebar
-          tasks={dueSoonForSidebar}
-          placedTasks={placedTasksMap}
-          investments={investments}
-          expandedTaskId={expandedTaskId}
-          onExpandedTaskIdChange={setExpandedTaskId}
-          canDragTask={canDragDueSoonTask}
-          onCalendarDragFromSidebarStart={handleSidebarCalendarDragStart}
-          onCalendarDragFromSidebarEnd={handleSidebarCalendarDragEnd}
-        />
-      )}
-
       {/* Capture + Inbox */}
       <div style={{ marginBottom: '12px' }}>
         <input
@@ -775,7 +720,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         />
 
         {inboxLink && <div style={{ marginTop: '8px' }}>{inboxLink}</div>}
-        {plannerScope === 'family' && inboxTasks.length > 0 && (
+        {plannerScope === 'family' && scopedInboxTasks.length > 0 && (
           <div style={{ marginTop: '8px' }}>
             {scopedInboxTasks.map(task => {
               return (
@@ -798,6 +743,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                       }}
                     >
                       {task.title}
+                      <TaskRowMeta task={task} due={dueById.get(task.id)} />
                     </div>
                     <div
                       style={{
@@ -808,23 +754,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                         justifyContent: 'flex-start',
                       }}
                     >
-                      {(['S', 'M', 'L'] as const).map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => handleInboxSetSize(task.id, s)}
-                          style={{
-                            ...triageSizeBtnStyle, ...touchChip,
-                            ...(task.size === s ? triageSizeBtnSelectedStyle : {}),
-                          }}
-                          title={`Size: ${formatTaskSizeForUi(s)}`}
-                        >
-                          {formatTaskSizeForUi(s)}
-                        </button>
-                      ))}
-                      <span style={triageControlDividerStyle} aria-hidden>
-                        |
-                      </span>
                       <button
                         type="button"
                         onClick={() => handleInboxSetVital(task.id, true)}
@@ -874,69 +803,54 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             background: '#F2F0ED',
           }}
         >
-          {(['vital', 'other'] as const).map((mode) => (
-            <div
-              key={mode}
-              onClick={() => handleSidebarModeSelect(mode)}
-              style={{
-                flex: 1,
-                textAlign: 'center',
-                padding: '8px',
-                cursor: 'pointer',
-                fontSize: '14px',
-                color: sidebarMode === mode ? '#fff' : '#1D212B',
-                background: sidebarMode === mode ? '#EA6657' : 'transparent',
-                fontWeight: sidebarMode === mode ? 700 : 500,
-                userSelect: 'none',
-                textTransform: 'capitalize',
-                transition: 'all 0.2s ease',
-                borderRadius: '12px',
-              }}
-            >
-              {mode === 'vital' ? 'Vital' : 'Other'}
-            </div>
-          ))}
+          {(['vital', 'other'] as const).map((mode) => {
+            const tasks = mode === 'vital' ? scopedVitalTasks : scopedOtherTasks;
+            const selected = sidebarMode === mode;
+            let overdue = 0;
+            let due = 0;
+            for (const task of tasks) {
+              const status = dueById.get(task.id)?.status;
+              if (status === 'overdue') overdue++;
+              if (status === 'due') due++;
+            }
+            const counts = [overdue ? `${overdue} overdue` : '', due ? `${due} due` : ''].filter(Boolean).join(', ');
+
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => handleSidebarModeSelect(mode)}
+                style={{
+                  flex: 1,
+                  textAlign: 'center',
+                  padding: '8px',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  color: selected ? '#fff' : '#1D212B',
+                  background: selected ? '#EA6657' : 'transparent',
+                  fontWeight: selected ? 700 : 500,
+                  userSelect: 'none',
+                  transition: 'all 0.2s ease',
+                  borderRadius: '12px',
+                }}
+              >
+                {mode === 'vital' ? 'Vital' : 'Other'}
+                {counts && (
+                  <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 600, color: selected ? '#fff' : overdue ? '#B4443A' : '#A15C07' }}>
+                    {counts}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            flexShrink: 0,
-            padding: '6px 10px',
-            border: '1px solid #E7E3DF',
-            borderRadius: '12px',
-            background: '#fff',
-            cursor: 'pointer',
-            userSelect: 'none',
-            whiteSpace: 'nowrap',
-            fontSize: '13px',
-            color: '#1D212B',
-            fontWeight: 500,
-            boxSizing: 'border-box',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={sidebarOnlySmall}
-            onChange={(e) => setSidebarOnlySmall(e.target.checked)}
-            style={{
-              width: '14px',
-              height: '14px',
-              margin: 0,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          />
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            only
-            <span style={sizeBadgeStyle}>{formatTaskSizeForUi('S')}</span>
-          </span>
-        </label>
       </div>
 
       <TaskSidebar
         tasks={sidebarListTasks}
+        dueById={dueById}
+        singleColumn={isMobile}
         placedTasks={placedTasksMap}
         investments={investments}
         expandedTaskId={expandedTaskId}
@@ -1295,7 +1209,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         </SideDrawer>
       )}
 
-      {isMobile && calendarTask && (
+      {calendarTask && (
         <TaskSheet
           task={calendarTask}
           onClose={() => setCalendarTaskId(null)}
@@ -1393,28 +1307,6 @@ const navBtnDisabled: React.CSSProperties = {
   cursor: 'not-allowed',
 };
 
-/** Size triage: neutral “chip” look (distinct from importance pills). */
-const triageSizeBtnStyle: React.CSSProperties = {
-  padding: '4px 10px',
-  border: '1px solid #C9C4BE',
-  borderRadius: '6px',
-  background: '#fff',
-  cursor: 'pointer',
-  fontSize: '12px',
-  fontWeight: 700,
-  color: '#1D212B',
-  fontFamily: 'inherit',
-  transition: 'all 0.15s ease',
-  flexShrink: 0,
-  minWidth: '32px',
-};
-
-const triageSizeBtnSelectedStyle: React.CSSProperties = {
-  background: '#E8E4DF',
-  borderColor: '#1D212B',
-  boxShadow: 'inset 0 0 0 1px #1D212B',
-};
-
 /** Importance triage: idle state (both Vital and Other use this when unset). */
 const triageImportanceIdleStyle: React.CSSProperties = {
   padding: '4px 10px',
@@ -1434,16 +1326,6 @@ const triageImportanceVitalActiveStyle: React.CSSProperties = {
   background: '#EA6657',
   borderColor: '#EA6657',
   color: '#fff',
-};
-
-const triageControlDividerStyle: React.CSSProperties = {
-  color: '#B8B2AB',
-  fontSize: '13px',
-  fontWeight: 300,
-  userSelect: 'none',
-  lineHeight: '26px',
-  padding: '0 2px',
-  flexShrink: 0,
 };
 
 const settingLabelStyle: React.CSSProperties = {

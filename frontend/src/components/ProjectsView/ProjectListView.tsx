@@ -337,7 +337,7 @@ function RailTaskCard({
   });
 
   return (
-    <div style={railTaskCardStyle}>
+    <div data-task-row-id={task.id} style={railTaskCardStyle}>
       <div
         draggable
         onDragStart={handleDragStart}

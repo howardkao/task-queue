@@ -6,6 +6,8 @@ build/
 **/build/
 lib/
 **/lib/
+!frontend/src/lib/
+!frontend/src/lib/**
 
 *.local
 .env

@@ -1,13 +1,11 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useInvestments, useCreateInvestment, useSetInvestmentStatus, useDeleteInvestment, useReorderInvestments } from '../../hooks/useInvestments';
 import { useTasks, useCompleteTask, useIceboxTask } from '../../hooks/useTasks';
 import { useIsMobile } from '../../hooks/useViewport';
 import { useAuth } from '../../hooks/useAuth';
 import type { Investment, Task } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
-import { formatTaskSizeForUi, sizeBadgeStyle } from '../shared/collapsedTaskMeta';
-import { listCardCompleteButtonStyle } from '../shared/listCardStyles';
-import { InlineEditableTitle } from '../shared/InlineEditableTitle';
+import { InlineEditableTitle, type InlineEditableTitleHandle } from '../shared/InlineEditableTitle';
 import { onExpandedTaskHeaderBackgroundClick } from '../shared/expandedTaskHeader';
 import { isTaskVisibleInMe } from '../../taskPolicy';
 
@@ -25,6 +23,7 @@ export function InvestmentListView({ onOpenInvestment }: InvestmentListViewProps
   const setStatus = useSetInvestmentStatus();
   const deleteInvestment = useDeleteInvestment();
   const reorderInvestments = useReorderInvestments();
+  const titleEditorRef = useRef<InlineEditableTitleHandle>(null);
   const completeTask = useCompleteTask();
   const iceboxTask = useIceboxTask();
   const [newName, setNewName] = useState('');
@@ -247,7 +246,7 @@ export function InvestmentListView({ onOpenInvestment }: InvestmentListViewProps
               {unassignedTasks.map(task => {
                 const isEditing = expandedTaskId === task.id;
                 return (
-                  <div key={task.id} style={unassignedTaskRowStyle}>
+                  <div key={task.id} data-task-row-id={task.id} style={unassignedTaskRowStyle}>
                     <div
                       style={{ display: 'flex', alignItems: 'center' }}
                       onClick={(e) =>
@@ -261,28 +260,15 @@ export function InvestmentListView({ onOpenInvestment }: InvestmentListViewProps
                         style={{ ...unassignedTaskTitleStyle, flex: 1, minWidth: 0, cursor: isEditing ? undefined : 'pointer' }}
                       >
                         {isEditing ? (
-                          <InlineEditableTitle taskId={task.id} initialTitle={task.title} style={unassignedTaskTitleStyle} />
+                          <InlineEditableTitle ref={titleEditorRef} taskId={task.id} initialTitle={task.title} style={unassignedTaskTitleStyle} />
                         ) : (
                           <span>{task.title}</span>
                         )}
                       </div>
-                      {task.size && (
-                        <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          completeTask.mutate(task.id);
-                        }}
-                        style={listCardCompleteButtonStyle}
-                        title="Complete"
-                      >
-                        &#10003;
-                      </button>
                     </div>
                     {isEditing && (
                       <TaskEditPanel
+                        titleEditorRef={titleEditorRef}
                         task={task}
                         onClose={() => setExpandedTaskId(null)}
                         onComplete={(id) => completeTask.mutate(id)}

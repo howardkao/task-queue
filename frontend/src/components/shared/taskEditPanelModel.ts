@@ -1,4 +1,4 @@
-import type { Task, RecurrenceRule, Classification, Priority, TaskSize, UsualTime } from '../../types';
+import type { Task, RecurrenceRule, Classification, Priority, UsualTime } from '../../types';
 
 export const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const DAY_LABELS: Record<string, string> = {
@@ -105,7 +105,7 @@ export function parseDeadline(deadline: string | null): { date: string; time: st
 export interface EditableTaskState {
   title: string;
   notes: string;
-  /** @deprecated Use vital + size instead. */
+  /** @deprecated Use vital instead. */
   classification: Classification;
   /** @deprecated Use vital instead. */
   priority: Priority;
@@ -119,7 +119,6 @@ export interface EditableTaskState {
   familyPinned: boolean;
   // v2 fields
   vital: boolean | null;
-  size: TaskSize | null;
   investmentId: string | null;
   initiativeId: string | null;
 }
@@ -141,7 +140,6 @@ export function buildEditableState(task: Task): EditableTaskState {
     excludeFromFamily: task.excludeFromFamily,
     familyPinned: task.familyPinned,
     vital: task.vital,
-    size: task.size,
     investmentId: task.investmentId,
     initiativeId: task.initiativeId,
   };

@@ -13,11 +13,9 @@ import {
   sortTasksForScope,
 } from '../../lib/taskOrdering';
 import { isTriaged, isUntriaged } from '@task-queue/shared';
-import type { Task, TaskSize } from '../../types';
+import type { Task } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
-import { formatTaskSizeForUi, sizeBadgeStyle } from '../shared/collapsedTaskMeta';
-import { listCardCompleteButtonStyle } from '../shared/listCardStyles';
-import { InlineEditableTitle } from '../shared/InlineEditableTitle';
+import { InlineEditableTitle, type InlineEditableTitleHandle } from '../shared/InlineEditableTitle';
 import { onExpandedTaskHeaderBackgroundClick } from '../shared/expandedTaskHeader';
 import { TaskCollapsedSharingIndicator } from '../shared/TaskCollapsedSharingIndicator';
 import { isFamilyInvestment, isTaskVisibleInFamily, isTaskVisibleInMe } from '../../taskPolicy';
@@ -34,6 +32,7 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
   const updateInvestment = useUpdateInvestment();
   const setStatus = useSetInvestmentStatus();
   const deleteInvestment = useDeleteInvestment();
+  const titleEditorRef = useRef<InlineEditableTitleHandle>(null);
   const completeTask = useCompleteTask();
   const iceboxTask = useIceboxTask();
   const createTask = useCreateTask();
@@ -46,7 +45,6 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
   const [investmentName, setInvestmentName] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskSize, setNewTaskSize] = useState<TaskSize>('M');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [localOrder, setLocalOrder] = useState<Task[] | null>(null);
   const [dragState, setDragState] = useState<{ section: 'vital' | 'other'; index: number } | null>(null);
@@ -120,11 +118,10 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
     if (!newTaskTitle.trim()) return;
     createTask.mutate({
       title: newTaskTitle.trim(),
-      size: newTaskSize,
       investmentId,
     });
     setNewTaskTitle('');
-  }, [newTaskTitle, newTaskSize, investmentId, createTask]);
+  }, [newTaskTitle, investmentId, createTask]);
 
   const handleAddInitiative = useCallback(() => {
     if (!newInitName.trim()) return;
@@ -329,22 +326,13 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
               placeholder="+ Add task..."
               style={{ flex: 1, padding: '8px 10px', border: '1px solid #E7E3DF', borderRadius: '10px', fontSize: '13px', fontFamily: 'inherit', outline: 'none' }}
             />
-            <select
-              value={newTaskSize}
-              onChange={e => setNewTaskSize(e.target.value as TaskSize)}
-              style={{ padding: '4px 8px', border: '1px solid #E7E3DF', borderRadius: '8px', fontSize: '12px', fontFamily: 'inherit' }}
-            >
-              <option value="S">{formatTaskSizeForUi('S')}</option>
-              <option value="M">{formatTaskSizeForUi('M')}</option>
-              <option value="L">{formatTaskSizeForUi('L')}</option>
-            </select>
           </div>
 
           {importanceUnsetTasks.length > 0 && (
             <div style={{ marginBottom: '16px' }}>
               <h4 style={railSectionHeader}>Set importance ({importanceUnsetTasks.length})</h4>
               {importanceUnsetTasks.map((task) => (
-                <div key={task.id} style={{ ...taskRowStyle, marginBottom: '6px' }}>
+                <div key={task.id} data-task-row-id={task.id} style={{ ...taskRowStyle, marginBottom: '6px' }}>
                   <div
                     style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', padding: '10px 12px' }}
                     onClick={(e) =>
@@ -364,7 +352,7 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
                       }}
                     >
                       {expandedTaskId === task.id ? (
-                        <InlineEditableTitle taskId={task.id} initialTitle={task.title} style={{ ...taskTitleStyle, padding: 0 }} />
+                        <InlineEditableTitle ref={titleEditorRef} taskId={task.id} initialTitle={task.title} style={{ ...taskTitleStyle, padding: 0 }} />
                       ) : (
                         <span>{task.title}</span>
                       )}
@@ -375,9 +363,6 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
                       viewerUid={user?.uid ?? ''}
                       viewerEmail={user?.email}
                     />
-                    {task.size && (
-                      <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-                    )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, flexWrap: 'wrap' }}>
                       <button
                         type="button"
@@ -401,22 +386,11 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
                       >
                         Other
                       </button>
-                      <span style={railTriageDividerStyle} aria-hidden>|</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          completeTask.mutate(task.id);
-                        }}
-                        style={listCardCompleteButtonStyle}
-                        title="Complete"
-                      >
-                        &#10003;
-                      </button>
                     </div>
                   </div>
                   {expandedTaskId === task.id && (
                     <TaskEditPanel
+                      titleEditorRef={titleEditorRef}
                       task={task}
                       onClose={() => setExpandedTaskId(null)}
                       onComplete={(id) => completeTask.mutate(id)}
@@ -534,10 +508,12 @@ function TaskRow({
   viewerUid: string;
   viewerEmail: string | null | undefined;
 }) {
+  const titleEditorRef = useRef<InlineEditableTitleHandle>(null);
   return (
     <>
       {showDropBefore && <div style={dropIndicatorLine} />}
       <div
+        data-task-row-id={task.id}
         draggable={draggable}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
@@ -560,7 +536,7 @@ function TaskRow({
             style={{ ...taskTitleStyle, flex: 1, minWidth: 0, cursor: isEditing ? undefined : 'pointer' }}
           >
             {isEditing ? (
-              <InlineEditableTitle taskId={task.id} initialTitle={task.title} style={taskTitleStyle} />
+              <InlineEditableTitle ref={titleEditorRef} taskId={task.id} initialTitle={task.title} style={taskTitleStyle} />
             ) : (
               <span>{task.title}</span>
             )}
@@ -571,23 +547,10 @@ function TaskRow({
             viewerUid={viewerUid}
             viewerEmail={viewerEmail}
           />
-          {task.size && (
-            <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-          )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onComplete(task.id);
-            }}
-            style={listCardCompleteButtonStyle}
-            title="Complete"
-          >
-            &#10003;
-          </button>
         </div>
         {isEditing && (
           <TaskEditPanel
+            titleEditorRef={titleEditorRef}
             task={task}
             onClose={onCloseEdit}
             onComplete={onComplete}
@@ -701,13 +664,3 @@ const railImportanceBtnStyle: React.CSSProperties = {
   color: '#5c6470',
   fontFamily: 'inherit',
 };
-
-const railTriageDividerStyle: React.CSSProperties = {
-  color: '#B8B2AB',
-  fontSize: '13px',
-  fontWeight: 300,
-  userSelect: 'none',
-  lineHeight: '26px',
-  padding: '0 2px',
-};
-

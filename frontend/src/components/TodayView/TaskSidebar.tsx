@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
+import { moveTaskInManualOrder, sortTasksByDueTier, type getTaskDueInfo } from '@task-queue/shared';
 import type { Task, Investment } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
 import { useCompleteTask, useIceboxTask } from '../../hooks/useTasks';
@@ -7,20 +8,11 @@ import { reorderPrivateTaskPlacements, reorderTasks as reorderTasksApi, type Tas
 import { computePrivatePlacementUpdates, computeSharedOrderUpdates, haveSameTaskIds, mergeTasksPreservingOrder } from '../../lib/taskOrdering';
 import { isFamilyInvestment } from '../../taskPolicy';
 import {
-  listCardStyle as cardStyle,
-  listPlacedCardStyle as placedCardStyle,
   listCardInnerStyle as cardInner,
   listCardTitleStyle as titleStyle,
-  listCardCompleteButtonStyle,
 } from '../shared/listCardStyles';
-import {
-  collapsedTaskMetaLineStyle,
-  formatCollapsedTaskMetaLine,
-  formatTaskDeadlineForMeta,
-  formatTaskSizeForUi,
-  sizeBadgeStyle,
-} from '../shared/collapsedTaskMeta';
-import { InlineEditableTitle } from '../shared/InlineEditableTitle';
+import { TaskRowMeta } from '../shared/TaskRowMeta';
+import { InlineEditableTitle, type InlineEditableTitleHandle } from '../shared/InlineEditableTitle';
 import { onExpandedTaskHeaderBackgroundClick } from '../shared/expandedTaskHeader';
 import { TaskCollapsedSharingIndicator } from '../shared/TaskCollapsedSharingIndicator';
 import { formatLastCompletedLabel } from '@/lib/firestoreTime';
@@ -37,6 +29,8 @@ interface TaskSidebarProps {
   investments: Investment[];
   expandedTaskId: string | null;
   onExpandedTaskIdChange: (taskId: string | null) => void;
+  dueById: ReadonlyMap<string, ReturnType<typeof getTaskDueInfo>>;
+  singleColumn?: boolean;
   reorderContext?: TaskReorderContext;
   /** While dragging a task toward the calendar, report duration (hours) for drop preview and clamping. */
   onCalendarDragFromSidebarStart?: (task: Task) => void;
@@ -49,13 +43,15 @@ export function TaskSidebar({
   investments,
   expandedTaskId,
   onExpandedTaskIdChange,
+  dueById,
+  singleColumn,
   reorderContext = 'me',
   onCalendarDragFromSidebarStart,
   onCalendarDragFromSidebarEnd,
 }: TaskSidebarProps) {
+  const titleEditorRef = useRef<InlineEditableTitleHandle>(null);
   const { user } = useAuth();
   const uid = user?.uid ?? '';
-  const placedIds = Object.keys(placedTasks);
   const completeTask = useCompleteTask();
   const iceboxTask = useIceboxTask();
 
@@ -70,15 +66,15 @@ export function TaskSidebar({
 
   // Reorder state
   const [dropGap, setDropGap] = useState<{ groupKey: string; index: number } | null>(null);
-  const [dragState, setDragState] = useState<{ groupKey: string; index: number } | null>(null);
+  const [dragState, setDragState] = useState<{ groupKey: string; taskId: string; index: number } | null>(null);
   const [localOrder, setLocalOrder] = useState<Task[] | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  const displayTasks = localOrder || tasks;
+  const manualTasks = localOrder && haveSameTaskIds(tasks, localOrder) ? localOrder : tasks;
 
   const groups = useMemo(() => {
     const byInvestment = new Map<string | null, Task[]>();
-    for (const task of displayTasks) {
+    for (const task of manualTasks) {
       const key = task.investmentId;
       if (!byInvestment.has(key)) byInvestment.set(key, []);
       byInvestment.get(key)!.push(task);
@@ -100,7 +96,13 @@ export function TaskSidebar({
       }
     }
     return result;
-  }, [displayTasks, investments, investmentMap]);
+  }, [manualTasks, investments, investmentMap]);
+
+  const expandedGroupKey = groups.find((group) => group.tasks.some((task) => task.id === expandedTaskId))?.key;
+  useLayoutEffect(() => {
+    if (!expandedGroupKey) return;
+    setCollapsedGroups((prev) => prev[expandedGroupKey] ? { ...prev, [expandedGroupKey]: false } : prev);
+  }, [expandedGroupKey, expandedTaskId]);
 
   const persistOrder = useCallback(
     async (groupTasks: Task[]) => {
@@ -130,28 +132,28 @@ export function TaskSidebar({
 
   const applyGroupReorder = useCallback((
     groupTasks: Task[],
-    fromIdx: number,
-    toIdx: number,
+    taskId: string,
+    targetId: string,
+    after: boolean,
   ) => {
-    const reorderedGroup = [...groupTasks];
-    const [moved] = reorderedGroup.splice(fromIdx, 1);
-    reorderedGroup.splice(toIdx, 0, moved);
+    const reorderedGroup = moveTaskInManualOrder(groupTasks, taskId, targetId, after);
+    if (reorderedGroup === groupTasks) return;
 
     const groupIds = new Set(groupTasks.map((task) => task.id));
     let nextGroupIndex = 0;
-    const merged = displayTasks.map((task) => (
+    const merged = manualTasks.map((task) => (
       groupIds.has(task.id) ? reorderedGroup[nextGroupIndex++]! : task
     ));
 
     setLocalOrder(merged);
     persistOrder(reorderedGroup);
-  }, [displayTasks, persistOrder]);
+  }, [manualTasks, persistOrder]);
 
   const handleDragStart = (e: React.DragEvent, task: Task, groupKey: string, index: number) => {
     e.dataTransfer.setData('task-id', task.id);
-    e.dataTransfer.setData('task-reorder', `${groupKey}:${index}`);
+    e.dataTransfer.setData('task-reorder', task.id);
     e.dataTransfer.effectAllowed = 'move';
-    setDragState({ groupKey, index });
+    setDragState({ groupKey, taskId: task.id, index });
     onCalendarDragFromSidebarStart?.(task);
   };
 
@@ -164,17 +166,25 @@ export function TaskSidebar({
     setDropGap({ groupKey, index: e.clientY < midY ? index : index + 1 });
   }, [dragState]);
 
-  const handleDropOnGroup = useCallback((groupKey: string, groupTasks: Task[]) => {
-    if (!dragState || !dropGap || dragState.groupKey !== groupKey || dropGap.groupKey !== groupKey) {
-      setDropGap(null);
-      setDragState(null);
-      return;
+  const handleDropOnGroup = useCallback((
+    e: React.DragEvent,
+    groupKey: string,
+    groupTasks: Task[],
+    targetId: string,
+    targetIndex: number,
+  ) => {
+    if (dragState?.groupKey === groupKey && e.dataTransfer.getData('task-reorder') === dragState.taskId) {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const after = e.clientY >= rect.top + rect.height / 2;
+      const gapIndex = targetIndex + Number(after);
+      if (gapIndex !== dragState.index && gapIndex !== dragState.index + 1) {
+        applyGroupReorder(groupTasks, dragState.taskId, targetId, after);
+      }
     }
-    const toIdx = dropGap.index > dragState.index ? dropGap.index - 1 : dropGap.index;
-    if (toIdx !== dragState.index) applyGroupReorder(groupTasks, dragState.index, toIdx);
     setDropGap(null);
     setDragState(null);
-  }, [applyGroupReorder, dragState, dropGap]);
+  }, [applyGroupReorder, dragState]);
 
   const handleDragEnd = useCallback(() => {
     setDragState(null);
@@ -228,29 +238,28 @@ export function TaskSidebar({
   }
 
   return (
-    <div>
+    <div style={{ columns: singleColumn ? 1 : '2 240px', columnGap: '12px' }}>
       {groups.map((group) => (
-        <div key={group.key} style={{ marginBottom: '16px' }}>
+        <div key={group.key} style={groupBox}>
           <button
             type="button"
-            onClick={() => setCollapsedGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
+            aria-expanded={!collapsedGroups[group.key]}
+            onClick={() => {
+              if (expandedGroupKey === group.key && !collapsedGroups[group.key]) onExpandedTaskIdChange(null);
+              setCollapsedGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }));
+            }}
             style={groupHeaderButton}
           >
-            <span style={groupCaret}>{collapsedGroups[group.key] ? '▸' : '▾'}</span>
+            <span style={groupCaret} aria-hidden="true">{collapsedGroups[group.key] ? '▸' : '▾'}</span>
             <span style={groupHeader}>{group.name}</span>
+            <span style={groupCount}>{group.tasks.length}</span>
           </button>
-          {!collapsedGroups[group.key] && group.tasks.map((task, idx) => {
+          {!collapsedGroups[group.key] && sortTasksByDueTier(group.tasks, (task) => dueById.get(task.id) ?? null).map((task, idx) => {
             const isEditing = expandedTaskId === task.id;
-            const isPlaced = placedIds.includes(task.id);
-            const deadlineStr = formatTaskDeadlineForMeta(task.deadline);
+            const isPlaced = !!placedTasks[task.id];
             const prevStr = task.lastOccurrenceCompletedAt
               ? `last completed ${formatLastCompletedLabel(task.lastOccurrenceCompletedAt)}`
               : null;
-            const collapsedMeta = formatCollapsedTaskMetaLine({
-              deadlineLabel: deadlineStr,
-              showRecurrence: !!task.recurrence,
-              prevCompletedLabel: prevStr,
-            });
             const showGapBefore = !!dragState
               && dragState.groupKey === group.key
               && dropGap?.groupKey === group.key
@@ -269,17 +278,17 @@ export function TaskSidebar({
                   onDragLeave={() => setDropGap((current) => (
                     current?.groupKey === group.key ? null : current
                   ))}
-                  onDrop={() => handleDropOnGroup(group.key, group.tasks)}
+                  onDrop={(e) => handleDropOnGroup(e, group.key, group.tasks, task.id, idx)}
                   onDragEnd={handleDragEnd}
                   style={{
-                    ...cardStyle,
+                    borderTop: '1px solid #EFEDEB',
                     cursor: 'grab',
-                    ...(isPlaced ? placedCardStyle : {}),
-                    ...(dragState?.groupKey === group.key && dragState.index === idx ? { opacity: 0.4 } : {}),
+                    background: isPlaced ? '#F9F7F6' : '#fff',
+                    opacity: dragState?.taskId === task.id ? 0.4 : undefined,
                   }}
                 >
                   <div
-                    style={cardInner}
+                    style={{ ...cardInner, padding: '8px 10px' }}
                     onClick={(e) =>
                       onExpandedTaskHeaderBackgroundClick(e, isEditing, () =>
                         onExpandedTaskIdChange(null),
@@ -287,11 +296,12 @@ export function TaskSidebar({
                     }
                   >
                     <div
-                      style={{ flex: 1, minWidth: 0, cursor: isEditing ? undefined : 'pointer' }}
+                      style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', cursor: isEditing ? undefined : 'pointer' }}
                       onClick={isEditing ? undefined : () => onExpandedTaskIdChange(task.id)}
                     >
                       {isEditing ? (
                         <InlineEditableTitle
+                          ref={titleEditorRef}
                           taskId={task.id}
                           initialTitle={task.title}
                           style={{ ...titleStyle, color: isPlaced ? '#9ca3af' : '#1D212B' }}
@@ -301,9 +311,7 @@ export function TaskSidebar({
                           <span style={{ ...titleStyle, color: isPlaced ? '#9ca3af' : '#1D212B' }}>
                             {task.title}
                           </span>
-                          {collapsedMeta && (
-                            <div style={collapsedTaskMetaLineStyle}>{collapsedMeta}</div>
-                          )}
+                          <TaskRowMeta task={task} due={dueById.get(task.id)} prevCompletedLabel={prevStr} />
                         </>
                       )}
                     </div>
@@ -317,23 +325,10 @@ export function TaskSidebar({
                       viewerUid={uid}
                       viewerEmail={user?.email}
                     />
-                    {task.size && (
-                      <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        completeTask.mutate(task.id);
-                      }}
-                      style={listCardCompleteButtonStyle}
-                      title="Complete"
-                    >
-                      &#10003;
-                    </button>
                   </div>
                   {isEditing && (
                     <TaskEditPanel
+                      titleEditorRef={titleEditorRef}
                       task={task}
                       onClose={() => onExpandedTaskIdChange(null)}
                       onComplete={(id) => completeTask.mutate(id)}
@@ -357,23 +352,43 @@ export function TaskSidebar({
   );
 }
 
+const groupBox: React.CSSProperties = {
+  breakInside: 'avoid',
+  marginBottom: '12px',
+  border: '1px solid #E7E3DF',
+  borderRadius: '10px',
+  overflow: 'hidden',
+  background: '#fff',
+};
+
 const groupHeaderButton: React.CSSProperties = {
+  width: '100%',
   display: 'flex',
   alignItems: 'center',
   gap: '6px',
   border: 'none',
-  background: 'transparent',
-  padding: 0,
-  marginBottom: '8px',
+  background: '#FAF8F5',
+  padding: '7px 10px',
+  textAlign: 'left',
   cursor: 'pointer',
 };
 
 const groupHeader: React.CSSProperties = {
+  minWidth: 0,
+  overflowWrap: 'anywhere',
   fontSize: '10px',
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
   color: '#6b7280',
+  fontWeight: 600,
+};
+
+const groupCount: React.CSSProperties = {
+  marginLeft: 'auto',
+  flexShrink: 0,
+  fontSize: '10px',
   fontWeight: 500,
+  color: '#9ca3af',
 };
 
 const groupCaret: React.CSSProperties = {

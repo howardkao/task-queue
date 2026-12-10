@@ -79,7 +79,7 @@ function PendingRowStyles() {
     .map(({ id }) => {
       const row = `[data-task-row-id="${CSS.escape(id)}"]`;
       const block = `[data-calendar-task-id="${CSS.escape(id)}"]`;
-      return `${block}{opacity:.45;text-decoration:line-through}${row}{opacity:.5}${row} span,${row} textarea{text-decoration:line-through}${row} button[title="Complete"]{background:#1D212B!important;color:#fff!important;box-shadow:inset 0 0 0 8px #fff}`;
+      return `${block}{opacity:.45;text-decoration:line-through}${row}{opacity:.5}${row} span,${row} textarea{text-decoration:line-through}`;
     })
     .join('');
   return <style>{css}</style>;

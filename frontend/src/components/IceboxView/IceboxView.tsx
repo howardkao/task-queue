@@ -3,14 +3,12 @@ import { isTriaged, isUntriaged } from '@task-queue/shared';
 import { useIceboxedTasks, useReactivateTask, useDeleteTask, useUpdateTask } from '../../hooks/useTasks';
 import { useInvestments } from '../../hooks/useInvestments';
 import { useAuth } from '../../hooks/useAuth';
-import type { Task, TaskSize } from '../../types';
+import type { Task } from '../../types';
 import { listCardTitleStyle } from '../shared/listCardStyles';
 import {
   collapsedTaskMetaLineStyle,
   formatCollapsedTaskMetaLine,
   formatTaskDeadlineForMeta,
-  formatTaskSizeForUi,
-  sizeBadgeStyle,
 } from '../shared/collapsedTaskMeta';
 import { TaskCollapsedSharingIndicator } from '../shared/TaskCollapsedSharingIndicator';
 
@@ -111,7 +109,7 @@ export function IceboxView() {
 
 function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisibleParent, viewerUid, viewerEmail }: {
   task: Task;
-  onReactivate: { mutate: (args: { id: string; size?: TaskSize }) => void };
+  onReactivate: { mutate: (args: { id: string }) => void };
   onDelete: { mutate: (id: string) => void };
   /** When set, show Vital / Other to resolve null `vital` while still iceboxed. */
   onSetVital?: (vital: boolean) => void;
@@ -140,9 +138,6 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
             viewerUid={viewerUid}
             viewerEmail={viewerEmail}
           />
-          {task.size && (
-            <span style={sizeBadgeStyle}>{formatTaskSizeForUi(task.size)}</span>
-          )}
         </div>
         {collapsedMeta && (
           <div style={collapsedTaskMetaLineStyle}>{collapsedMeta}</div>
@@ -168,16 +163,6 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
         >
           Reactivate
         </button>
-        {(['S', 'M', 'L'] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => onReactivate.mutate({ id: task.id, size: s })}
-            style={actionBtn}
-            title={`Reactivate as ${formatTaskSizeForUi(s)}`}
-          >
-            {formatTaskSizeForUi(s)}
-          </button>
-        ))}
         {!confirming ? (
           <button
             onClick={() => setConfirming(true)}

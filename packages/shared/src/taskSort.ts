@@ -28,3 +28,23 @@ export function sortTasksForList<T extends { classification: string; sortOrder?:
 export function sortTasksByOrder<T extends { sortOrder?: number }>(tasks: T[]): T[] {
   return [...tasks].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 }
+
+/** Move just the dragged task in manual order, using IDs from the displayed rows. */
+export function moveTaskInManualOrder<T extends { id: string }>(
+  tasks: T[],
+  taskId: string,
+  targetId: string,
+  after: boolean,
+): T[] {
+  if (taskId === targetId) return tasks;
+  const from = tasks.findIndex((task) => task.id === taskId);
+  const target = tasks.findIndex((task) => task.id === targetId);
+  if (from < 0 || target < 0) return tasks;
+
+  const to = target + Number(after) - Number(from < target);
+  if (from === to) return tasks;
+  const reordered = [...tasks];
+  const [moved] = reordered.splice(from, 1);
+  reordered.splice(to, 0, moved);
+  return reordered;
+}

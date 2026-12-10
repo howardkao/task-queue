@@ -1,5 +1,5 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import type { CSSProperties } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useImperativeHandle } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { useUpdateTask } from '../../hooks/useTasks';
 import { TASK_TITLE_FIELD_RIGHT_INSET_PX } from './taskTitleFieldConstants';
 
@@ -33,22 +33,29 @@ const mirrorStyle: CSSProperties = {
   boxSizing: 'border-box',
 };
 
+export interface InlineEditableTitleHandle {
+  save: () => Promise<boolean>;
+}
+
 export function InlineEditableTitle({
   taskId,
   initialTitle,
   style,
+  ref: editorRef,
 }: {
   taskId: string;
   initialTitle: string;
   style?: CSSProperties;
+  ref?: Ref<InlineEditableTitleHandle>;
 }) {
   const [value, setValue] = useState(initialTitle);
-  const updateTask = useUpdateTask();
+  const { mutateAsync: updateTask } = useUpdateTask();
   const ref = useRef<HTMLTextAreaElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const valueRef = useRef(value);
   const savedRef = useRef(initialTitle);
+  const pendingSaveRef = useRef<Promise<boolean>>(Promise.resolve(true));
   valueRef.current = value;
 
   const {
@@ -61,19 +68,28 @@ export function InlineEditableTitle({
   } = style ?? {};
 
   useEffect(() => {
-    setValue(initialTitle);
+    if (valueRef.current === savedRef.current) setValue(initialTitle);
     savedRef.current = initialTitle;
   }, [initialTitle]);
 
   const save = useCallback(() => {
     const current = valueRef.current;
-    if (current !== savedRef.current) {
-      savedRef.current = current;
-      updateTask.mutate({ id: taskId, data: { title: current } });
-    }
+    const pending = pendingSaveRef.current.then(async () => {
+      if (current === savedRef.current) return true;
+      try {
+        await updateTask({ id: taskId, data: { title: current } });
+        savedRef.current = current;
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    pendingSaveRef.current = pending;
+    return pending;
   }, [taskId, updateTask]);
 
-  useEffect(() => () => save(), [save]);
+  useImperativeHandle(editorRef, () => ({ save }), [save]);
+  useEffect(() => () => { void save(); }, [save]);
 
   const syncTitleLayout = useCallback(() => {
     const el = ref.current;
