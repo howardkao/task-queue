@@ -66,7 +66,7 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [inboxOpened, setInboxOpened] = useState(false);
   const inbox = useMeInbox(user?.uid ?? '');
-  const { data: iceboxTasks = [] } = useIceboxedTasks();
+  const { data: iceboxTasks = [] } = useIceboxedTasks({ enabled: !!user });
   const [openInvestmentId, setOpenInvestmentId] = useState<string | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showMenu, setShowMenu] = useState(false);

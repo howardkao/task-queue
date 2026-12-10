@@ -94,10 +94,11 @@ export function useTasksByInvestment(investmentId: string | null) {
   });
 }
 
-export function useIceboxedTasks() {
+export function useIceboxedTasks({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['tasks', 'iceboxed'],
     queryFn: () => listTasks({ status: 'iceboxed' }),
+    enabled,
   });
 }
 
