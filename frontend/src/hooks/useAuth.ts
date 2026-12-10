@@ -66,12 +66,16 @@ export function useAuth(): AuthState {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Load cached user immediately for offline-first
-    loadCachedUser().then(cached => {
-      if (cached) {
-        setUser(cached);
-        setLoading(false);
-      }
+    // Use the cached user for a fast, offline-friendly start, but only once
+    // Firebase has restored its own session (a local read, no network). Data
+    // calls require auth.currentUser; handing out the uid earlier made the
+    // first queries fail with "Authentication required", and a hidden tab
+    // never retried them.
+    let cancelled = false;
+    Promise.all([loadCachedUser(), auth.authStateReady()]).then(([cached]) => {
+      if (cancelled || !cached || auth.currentUser?.uid !== cached.uid) return;
+      setUser((current) => current ?? cached);
+      setLoading(false);
     });
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -103,7 +107,10 @@ export function useAuth(): AuthState {
       setLoading(false);
     });
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   const handleSignOut = useCallback(async () => {
