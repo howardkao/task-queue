@@ -32,6 +32,7 @@ import {
   getDailyPlanningRecord,
   getDayCalendarContext,
   getDayCalendarEvents,
+  getPrivateDayNotes,
   saveDayPlan,
   saveDayRetro,
 } from './dailyPlanning.js';
@@ -91,15 +92,16 @@ server.tool(
 
 server.tool(
   'start_evening_review',
-  'Begin the normal agent-led evening retro and next-day planning conversation. If the user is returning after a gap or says Task Queue is stale, use start_reentry_review instead. Begin by asking how today went.',
+  'Begin the normal agent-led evening retro and next-day planning conversation. Includes private day notes for the review date, outside the shareable record. If the user is returning after a gap or says Task Queue is stale, use start_reentry_review instead. Begin by asking how today went.',
   { reviewDate: z.string().optional().describe('Local day being reviewed as YYYY-MM-DD; defaults to the MCP host\'s local today') },
   async ({ reviewDate }) => {
     const { date, planDate } = reviewDates(reviewDate);
-    const [reviewRecord, planRecord, reviewContext, planContext] = await Promise.all([
+    const [reviewRecord, planRecord, reviewContext, planContext, privateDayNotes] = await Promise.all([
       getDailyPlanningRecord(date),
       getDailyPlanningRecord(planDate),
       getDayCalendarContext(date),
       getDayCalendarContext(planDate),
+      getPrivateDayNotes(date),
     ]);
     return { content: [{ type: 'text', text: JSON.stringify({
       reviewDate: date,
@@ -108,6 +110,7 @@ server.tool(
       planRecord,
       reviewContext,
       planContext,
+      privateDayNotes,
       meetingGuidance: [
         'Run the meeting. Open with “How did today go?” Let the user tell the story before drawing on records.',
         'Follow the user’s account and energy. Ask a few useful follow-ups; use task and calendar data only to clarify gaps or contradictions. If they report the records are stale, switch to a re-entry conversation and stop treating old tasks as current.',
@@ -122,14 +125,15 @@ server.tool(
 
 server.tool(
   'get_planning_day',
-  'Read a planning day and its calendar context. Start an evening retro by asking the user how the day went; use these records to clarify gaps, not to narrate their day for them.',
+  'Read a planning day, its calendar context, and its private day notes. The notes are separate from the shareable record. Start an evening retro by asking the user how the day went; use the records to clarify gaps.',
   { date: z.string().describe('Local day as YYYY-MM-DD') },
   async ({ date }) => {
-    const [record, context] = await Promise.all([
+    const [record, context, privateDayNotes] = await Promise.all([
       getDailyPlanningRecord(date),
       getDayCalendarContext(date),
+      getPrivateDayNotes(date),
     ]);
-    return { content: [{ type: 'text', text: JSON.stringify({ record, ...context }, null, 2) }] };
+    return { content: [{ type: 'text', text: JSON.stringify({ record, ...context, privateDayNotes }, null, 2) }] };
   },
 );
 

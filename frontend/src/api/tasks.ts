@@ -448,7 +448,7 @@ export async function updateTask(id: string, data: Partial<Task>): Promise<Task>
   return getTask(id);
 }
 
-export async function completeTask(id: string): Promise<{ completed: Task; nextOccurrence: Task | null }> {
+export async function completeTask(id: string): Promise<{ changed: boolean; completed: Task; nextOccurrence: Task | null }> {
   const { uid } = requireUser();
   const ref = doc(tasksRef, id);
   const nextRef = doc(tasksRef);
@@ -530,7 +530,7 @@ export async function completeTask(id: string): Promise<{ completed: Task; nextO
     }).catch(() => {});
   }
   if (nextOccurrence) logTaskCreation(nextOccurrence);
-  return { completed, nextOccurrence };
+  return result;
 }
 
 const MAX_SKIPPED_OCCURRENCES = 50;
@@ -587,17 +587,17 @@ export async function rollRoutinesForward(tasks: Task[], today = localDayKey(new
 }
 
 /** Send back only the active occurrence still placed on the day the user saw. */
-export async function sendTaskBackFromToday(id: string, today: string): Promise<void> {
+export async function sendTaskBackFromToday(id: string, today: string): Promise<boolean> {
   requireUser();
   const ref = doc(tasksRef, id);
-  await runTransaction(db, async (tx) => {
+  return runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists()) return;
+    if (!snap.exists()) return false;
     const task = toTask(snap.id, snap.data());
-    if (task.status !== 'active' || !decodePlacementOnDay(task.placement, today)) return;
+    if (task.status !== 'active' || !decodePlacementOnDay(task.placement, today)) return false;
     if (!isRoutineTask(task) || !task.usualTime) {
       tx.update(ref, { placement: null, updatedAt: serverTimestamp() });
-      return;
+      return true;
     }
 
     const result = skipRoutineOnDay(task.recurrence, deadlineDayKey(task.deadline)!, today);
@@ -609,6 +609,7 @@ export async function sendTaskBackFromToday(id: string, today: string): Promise<
       skippedOccurrences: skipped.slice(-MAX_SKIPPED_OCCURRENCES),
       updatedAt: serverTimestamp(),
     });
+    return true;
   });
 }
 

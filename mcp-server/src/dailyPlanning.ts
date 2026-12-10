@@ -34,6 +34,24 @@ export async function getDailyPlanningRecord(date: string): Promise<DailyPlannin
   return snapshot.exists ? fromData(snapshot.data()!) : emptyDailyPlanningRecord(OWNER_UID, id, date);
 }
 
+export async function getPrivateDayNotes(date: string) {
+  planningDayId(OWNER_UID, date);
+  const snapshot = await db.collection('dayNotes').doc(OWNER_UID).collection('entries')
+    .where('date', '==', date).get();
+  const entries = snapshot.docs.map(doc => doc.data()).sort((a, b) =>
+    a.at.seconds - b.at.seconds || a.at.nanoseconds - b.at.nanoseconds,
+  );
+  return {
+    label: 'Private day notes, not part of the shareable record',
+    entries: entries.map(({ at, kind, text, taskId }) => ({
+      at: at.toDate().toISOString(),
+      kind,
+      text,
+      ...(taskId === undefined ? {} : { taskId }),
+    })),
+  };
+}
+
 async function saveChange(
   date: string,
   change: { kind: 'plan'; value: DayPlan } | { kind: 'retro'; value: DayRetro },

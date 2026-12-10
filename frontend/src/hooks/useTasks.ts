@@ -138,13 +138,16 @@ export function useCompleteTask() {
   const qc = useQueryClient();
   return useMemo(
     () => ({
-      mutate: (id: string) => {
+      mutate: (id: string, onCommitted?: (task: Task) => void) => {
         requestComplete(id, cachedTaskTitle(qc, id), () =>
           qc
             .getMutationCache()
             .build(qc, {
               mutationFn: (taskId: string) => completeTask(taskId),
-              onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
+              onSuccess: ({ changed, completed }) => {
+                if (changed) onCommitted?.(completed);
+                return qc.invalidateQueries({ queryKey: ['tasks'] });
+              },
             })
             .execute(id),
         );

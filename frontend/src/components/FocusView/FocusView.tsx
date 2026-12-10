@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodePlacementOnDay, localDayKey } from '@task-queue/shared';
+import { journalTodayAction } from '../../api/dayNotes';
 import { isRoutineTask } from '../../api/tasks';
 import { useAuth } from '../../hooks/useAuth';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
@@ -21,6 +22,7 @@ import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
 import { formatHourMinute, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
 import { calendarEventTypeForTask, getCalendarEventsForDay, getNowZones } from '../TodayView/todayCalendarBridge';
 import { formatDateHeader } from '../TodayView/todayDateUtils';
+import { DayNotesPanel } from './DayNotesPanel';
 
 const buttonStyle: React.CSSProperties = {
   border: '1px solid #E7E3DF',
@@ -74,6 +76,24 @@ export function FocusView() {
   const pendingCompletes = usePendingCompletes();
   const completeTask = useCompleteTask();
   const sendBack = useSendTaskBackFromToday();
+
+  function completeFromToday(id: string) {
+    if (!user) return;
+    const date = localDayKey(new Date());
+    completeTask.mutate(id, task => {
+      void journalTodayAction(user.uid, { date, kind: 'done', text: `✓ Completed: ${task.title}`, taskId: id });
+    });
+  }
+
+  function sendBackFromToday(id: string, title: string) {
+    if (!user) return;
+    const date = localDayKey(new Date());
+    void sendBack.mutateAsync({ id, today }).then(changed => {
+      if (changed) {
+        return journalTodayAction(user.uid, { date, kind: 'back', text: `↩ Not today: ${title}`, taskId: id });
+      }
+    }).catch(() => {});
+  }
 
   const placements = useMemo(() => {
     if (!investments || !user) return [];
@@ -193,7 +213,7 @@ export function FocusView() {
                       type="button"
                       style={{ ...buttonStyle, background: '#1D212B', color: '#fff', borderColor: '#1D212B' }}
                       disabled={sendingBack}
-                      onClick={() => completeTask.mutate(task.id)}
+                      onClick={() => completeFromToday(task.id)}
                     >
                       ✓ Complete
                     </button>
@@ -201,7 +221,7 @@ export function FocusView() {
                       type="button"
                       style={buttonStyle}
                       disabled={sendBack.isPending}
-                      onClick={() => sendBack.mutate({ id: task.id, today })}
+                      onClick={() => sendBackFromToday(task.id, task.title)}
                     >
                       Not today
                     </button>
@@ -211,8 +231,9 @@ export function FocusView() {
             })}
           </div>
         </section>
-        {/* S4b will mount the notes panel in this slot. */}
-        <div data-today-notes-slot style={{ minHeight: '24px' }} />
+        <div data-today-notes-slot>
+          {user && <DayNotesPanel key={user.uid} uid={user.uid} today={today} />}
+        </div>
       </aside>
 
       <section aria-label="Today's calendar" style={{
@@ -253,7 +274,7 @@ export function FocusView() {
             isToday
             readOnly
             registerDayGrid={registerGrid}
-            onTaskComplete={completeTask.mutate}
+            onTaskComplete={completeFromToday}
           />
         </div>
       </section>
