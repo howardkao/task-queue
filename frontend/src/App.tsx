@@ -63,7 +63,7 @@ function AppContent() {
 
   const { user, loading: authLoading, signOut } = useAuth();
   // Keep the legacy "me" and "planning" tab IDs for Plan and Retros.
-  const [activeTab, setActiveTab] = useState<TabId>('me');
+  const [activeTab, setActiveTab] = useState<TabId>('today');
   const [inboxOpened, setInboxOpened] = useState(false);
   const inbox = useMeInbox(user?.uid ?? '');
   const { data: iceboxTasks = [] } = useIceboxedTasks();
