@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task Queue: Today, Plan and Inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+html,body{margin:0;background:#FBFAF9;color:#1D212B;font-family:"DM Sans",system-ui,sans-serif;color-scheme:light}
+button{font-family:inherit;cursor:pointer;color:#1D212B}
+input,select,textarea{font-family:inherit;color:#1D212B;background:#fff}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; min-height: 100vh; font-size: 14px; line-height: 1.4">
+
+<div style="background: #FFF8E6; border-bottom: 1px solid #F1DFA8; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+<span style="font-size: 12px; font-weight: 600; color: #5C4507; margin-right: 4px">Prototype walkthrough</span>
+<sc-for list="{{ moments }}" as="m" hint-placeholder-count="4">
+<button onClick="{{ m.pick }}" style="padding: 5px 10px; border-radius: 8px; border: 1px solid {{ m.border }}; background: {{ m.bg }}; color: {{ m.fg }}; font-size: 12px"><span style="opacity: 0.75">{{ m.when }}</span> · <span style="font-weight: 600">{{ m.label }}</span></button>
+</sc-for>
+</div>
+<div style="font-size: 12px; color: #5C4507">{{ tryText }}</div>
+</div>
+
+<div style="background: #fff; border-bottom: 1px solid #E7E3DF; padding: 7px 12px; display: flex; align-items: center; gap: 4px">
+<sc-for list="{{ navTabs }}" as="t" hint-placeholder-count="6">
+<button onClick="{{ t.go }}" style="border: none; background: {{ t.bg }}; color: {{ t.fg }}; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500; margin-left: {{ t.gap }}">{{ t.label }}<sc-if value="{{ t.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="margin-left: 6px; background: {{ t.badgeBg }}; color: {{ t.badgeFg }}; border-radius: 999px; padding: 0 6px; font-size: 11px">{{ t.badge }}</span></sc-if></button>
+</sc-for>
+<button style="margin-left: auto; border: 1px solid #E7E3DF; background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500">Menu</button>
+</div>
+
+<sc-if value="{{ isPlan }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex: 1; min-height: 0">
+<div style="flex: 1 1 auto; min-width: 0; padding: 8px 8px 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 6px; padding: 2px 0 8px">
+<button onClick="{{ goToday }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 4px 12px; font-size: 12px">Today</button>
+<button onClick="{{ navBack }}" aria-label="Previous day" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 4px 10px; font-size: 13px">←</button>
+<button onClick="{{ navFwd }}" aria-label="Next day" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 4px 10px; font-size: 13px">→</button>
+<span style="flex: 1"></span>
+<button onClick="{{ refresh }}" title="Refresh Calendar" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 3px 8px; font-size: 13px">{{ refreshIcon }}</button>
+<select aria-label="Days shown" value="{{ dayCountStr }}" onChange="{{ onDayCount }}" style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 4px 6px; font-size: 12px"><option value="2">2 Days</option><option value="5">5 Days</option></select>
+<button onClick="{{ openSettings }}" title="Calendar Settings" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 3px 8px; font-size: 13px">⚙️</button>
+</div>
+<sc-if value="{{ nowBar.show }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 8px; align-items: center; background: hsl(220,10%,93%); color: hsl(220,10%,28%); border-radius: 6px; padding: 5px 10px; font-size: 12px; margin-bottom: 6px">
+<span style="font-weight: 700">{{ nowBar.kind }}</span><span>{{ nowBar.text }}</span><span style="margin-left: auto; opacity: 0.85">{{ nowBar.next }}</span>
+</div>
+</sc-if>
+<div data-cal-scroll="1" style="flex: 1; min-height: 420px; height: calc(100vh - 190px); overflow: auto; border-top: 1px solid #EFEDEB">
+<div style="position: sticky; top: 0; z-index: 20; background: #FBFAF9; display: flex; border-bottom: 1px solid #EFEDEB">
+<div style="flex: 0 0 40px"></div>
+<sc-for list="{{ calDays }}" as="d" hint-placeholder-count="5">
+<div style="flex: 1 1 0; min-width: 0; border-left: 1px solid #EFEDEB">
+<div style="padding: 6px 6px 4px; font-size: 12px; font-weight: {{ d.headWeight }}; color: #1D212B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ d.header }}</div>
+<div onDragOver="{{ d.allOver }}" onDrop="{{ d.allDrop }}" style="min-height: 24px; padding: 2px 4px 4px; display: flex; flex-direction: column; gap: 2px; outline: {{ d.allOutline }}; outline-offset: -2px">
+<sc-for list="{{ d.allDay }}" as="a" hint-placeholder-count="1">
+<div draggable="{{ a.draggable }}" onDragStart="{{ a.dragStart }}" onDragEnd="{{ dragEnd }}" onClick="{{ a.click }}" style="position: relative; font-size: 10px; padding: 3px 18px 3px 6px; border-radius: 6px; background: {{ a.bg }}; border: 1px {{ a.borderStyle }} {{ a.border }}; color: {{ a.fg }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer">{{ a.title }}<sc-if value="{{ a.removable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ a.remove }}" aria-label="Remove from calendar" style="position: absolute; right: 2px; top: 0; border: none; background: transparent; color: #9ca3af; font-size: 12px; padding: 1px 4px">×</button></sc-if></div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="display: flex">
+<div style="flex: 0 0 40px; position: relative; height: {{ calH }}px">
+<sc-for list="{{ hourLabels }}" as="h" hint-placeholder-count="18"><span style="position: absolute; right: 6px; top: {{ h.top }}px; font-size: 10px; color: #9ca3af">{{ h.label }}</span></sc-for>
+</div>
+<sc-for list="{{ calDays }}" as="d" hint-placeholder-count="5">
+<div onDragOver="{{ d.colOver }}" onDrop="{{ d.colDrop }}" style="flex: 1 1 0; min-width: 0; position: relative; height: {{ calH }}px; border-left: 1px solid #EFEDEB">
+<sc-for list="{{ d.hours }}" as="hl" hint-placeholder-count="18"><div style="position: absolute; left: 0; right: 0; top: {{ hl.top }}px; border-top: 1px dashed #E7E3DF"></div></sc-for>
+<sc-for list="{{ d.zones }}" as="z" hint-placeholder-count="6">
+<div style="position: absolute; left: 0; right: 0; top: {{ z.top }}px; height: {{ z.h }}px; background: {{ z.bg }}; box-shadow: {{ z.ring }}"><div style="position: absolute; top: 1px; right: 6px; max-width: calc(100% - 12px); font-size: 10px; line-height: 11px; font-weight: {{ z.weight }}; color: hsl(220,10%,40%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ z.label }}</div></div>
+</sc-for>
+<sc-for list="{{ d.items }}" as="it" hint-placeholder-count="5">
+<div draggable="{{ it.draggable }}" onDragStart="{{ it.dragStart }}" onDragEnd="{{ dragEnd }}" onClick="{{ it.click }}" style="position: absolute; top: {{ it.top }}px; height: {{ it.h }}px; left: {{ it.left }}; width: {{ it.width }}; box-sizing: border-box; background: {{ it.bg }}; border: 1px {{ it.borderStyle }} {{ it.border }}; border-radius: 8px; padding: 3px 16px 3px 6px; overflow: hidden; cursor: {{ it.cursor }}; opacity: {{ it.opacity }}; z-index: {{ it.z }}">
+<div style="font-size: 11px; font-weight: 500; color: {{ it.fg }}; text-decoration: {{ it.deco }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.title }}</div>
+<sc-if value="{{ it.showMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 10px; color: {{ it.fg }}; opacity: 0.75">{{ it.meta }}</div></sc-if>
+<sc-if value="{{ it.removable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ it.remove }}" aria-label="Remove from calendar" style="position: absolute; right: 1px; top: 0; border: none; background: transparent; color: hsl(0,60%,40%); font-size: 13px; padding: 1px 4px">×</button></sc-if>
+<sc-if value="{{ it.resizable }}" hint-placeholder-val="{{ false }}"><div onMouseDown="{{ it.resizeDown }}" title="Drag to resize" style="position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize"><div style="width: 18px; height: 2px; border-radius: 2px; background: hsla(0,60%,40%,0.35); margin: 3px auto 0"></div></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ d.hasPreview }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 2px; right: 2px; top: {{ d.pTop }}px; height: {{ d.pH }}px; border: 1.5px dashed #EA6657; border-radius: 8px; background: rgba(234,102,87,0.08); pointer-events: none; z-index: 30"><span style="font-size: 10px; color: #B4443A; padding: 2px 6px; display: block">{{ d.pLabel }}</span></div></sc-if>
+<sc-if value="{{ d.showNow }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; right: 0; top: {{ d.nowTop }}px; border-top: 2px solid #E14747; z-index: 25; pointer-events: none"><div style="position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #E14747"></div></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="flex: 0 0 560px; border-left: 1px solid #E7E3DF; background: #fff; height: calc(100vh - 92px); min-height: 520px; overflow: auto; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+<div>
+<input aria-label="Add a task" type="text" value="{{ captureText }}" onChange="{{ onCaptureChange }}" onKeyDown="{{ onCaptureKey }}" placeholder="+ Add a task..." style="width: 100%; box-sizing: border-box; border: 1px solid #E7E3DF; border-radius: 8px; padding: 9px 12px; font-size: 13px">
+<div style="display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 12px; color: #6b7280"><span style="color: {{ captureNoteColor }}">{{ captureNote }}</span><button onClick="{{ goInbox }}" style="border: none; background: transparent; color: #B4443A; font-size: 12px; padding: 0; text-decoration: underline">{{ inboxLink }}</button></div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<div style="flex: 1; display: flex; background: #F2F0ED; border-radius: 10px; padding: 3px">
+<sc-for list="{{ laneTabs }}" as="lt" hint-placeholder-count="2">
+<button onClick="{{ lt.go }}" style="flex: 1; border: none; border-radius: 8px; padding: 7px 8px; font-size: 13px; font-weight: 500; background: {{ lt.bg }}; color: {{ lt.fg }}">{{ lt.label }}<sc-if value="{{ lt.hasDue }}" hint-placeholder-val="{{ false }}"><span style="margin-left: 6px; font-size: 11px; font-weight: 600; color: {{ lt.dueFg }}">{{ lt.due }}</span></sc-if></button>
+</sc-for>
+</div>
+</div>
+<div style="columns: 2 240px; column-gap: 12px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="5">
+<div style="break-inside: avoid; margin-bottom: 12px; border: 1px solid #E7E3DF; border-radius: 10px; overflow: hidden; background: #fff">
+<button onClick="{{ g.toggle }}" style="width: 100%; border: none; border-bottom: {{ g.headBorder }}; background: #FAF8F5; padding: 7px 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; display: flex; gap: 5px; align-items: center; text-align: left">{{ g.caret }} {{ g.name }}<span style="margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: #9ca3af">{{ g.count }}</span></button>
+<sc-for list="{{ g.rows }}" as="rw" hint-placeholder-count="3">
+<div draggable="true" onDragStart="{{ rw.dragStart }}" onDragEnd="{{ dragEnd }}" onDragOver="{{ rw.over }}" onDrop="{{ rw.drop }}" style="border-top: {{ rw.divider }}; background: {{ rw.bg }}; opacity: {{ rw.opacity }}">
+<button onClick="{{ rw.toggle }}" style="width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: none; background: transparent; text-align: left; cursor: grab">
+<span style="flex: 1; min-width: 0"><span style="display: block; font-size: 13px; font-weight: 500; color: {{ rw.titleFg }}">{{ rw.title }}</span><sc-if value="{{ rw.hasMeta }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 12px; color: {{ rw.metaFg }}; margin-top: 2px; font-weight: {{ rw.metaWeight }}">{{ rw.meta }}</span></sc-if></span>
+<sc-if value="{{ rw.hasAvatar }}" hint-placeholder-val="{{ false }}"><span style="flex: 0 0 15px; height: 15px; border-radius: 50%; background: #5B67A8; color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center; margin-top: 2px">H</span></sc-if>
+</button>
+<sc-if value="{{ rw.open }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; cursor: default">
+<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+<button onClick="{{ rw.toggleVital }}" style="display: flex; gap: 5px; align-items: center; border: none; border-radius: 6px; padding: 5px 9px; font-size: 12px; background: {{ rw.vitalBg }}; color: {{ rw.vitalFg }}"><span style="width: 11px; height: 11px; border-radius: 3px; border: 1px solid {{ rw.vitalFg }}; background: {{ rw.vitalBox }}"></span>Vital?</button>
+<select aria-label="Investment" value="{{ rw.inv }}" onChange="{{ rw.onInv }}" style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 4px 6px; font-size: 12px; max-width: 190px"><sc-for list="{{ invOptions }}" as="io" hint-placeholder-count="7"><option value="{{ io.v }}">{{ io.label }}</option></sc-for></select>
+</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+<sc-if value="{{ rw.showDueBtn }}" hint-placeholder-val="{{ true }}"><button onClick="{{ rw.addDue }}" style="border: none; background: transparent; font-size: 12px; color: #6b7280; padding: 2px 4px">+ Due</button></sc-if>
+<sc-if value="{{ rw.showDueInput }}" hint-placeholder-val="{{ false }}"><input type="date" aria-label="Due date" value="{{ rw.dueDate }}" onChange="{{ rw.onDue }}" style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 6px; font-size: 12px"><button onClick="{{ rw.clearDue }}" aria-label="Clear due date" style="border: none; background: transparent; color: #9ca3af">×</button></sc-if>
+<sc-if value="{{ rw.showNotesBtn }}" hint-placeholder-val="{{ true }}"><button onClick="{{ rw.addNotes }}" style="border: none; background: transparent; font-size: 12px; color: #6b7280; padding: 2px 4px">+ Notes</button></sc-if>
+</div>
+<sc-if value="{{ rw.showNotes }}" hint-placeholder-val="{{ false }}"><textarea aria-label="Notes" onChange="{{ rw.onNotes }}" style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 6px 8px; font-size: 12px; min-height: 44px; resize: vertical">{{ rw.notes }}</textarea></sc-if>
+<div><button onClick="{{ rw.toggleSchedule }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 5px 10px; font-size: 12px">🗓 Schedule</button><sc-if value="{{ rw.scheduleOpen }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: #6b7280; margin-left: 8px">Recurrence and usual time: unchanged, not drawn here.</span></sc-if></div>
+<div style="display: flex; gap: 10px; align-items: center; border-top: 1px solid #EFEDEB; padding-top: 8px">
+<button onClick="{{ rw.del }}" style="border: none; background: transparent; color: #DC2828; font-size: 12px; padding: 0">🗑 Delete</button>
+<button onClick="{{ rw.ice }}" style="border: none; background: transparent; color: #6b7280; font-size: 12px; padding: 0">❄ Icebox</button>
+<button onClick="{{ rw.toggle }}" style="margin-left: auto; border: none; background: transparent; color: #6b7280; font-size: 12px; padding: 0 4px">Close</button>
+<button onClick="{{ rw.complete }}" style="border: 1px solid #1D212B; background: #1D212B; color: #fff; border-radius: 6px; padding: 5px 12px; font-size: 12px">✓ Complete</button>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ laneEmpty }}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: #9ca3af">Nothing here with this filter.</div></sc-if>
+<div style="font-size: 11px; color: #9ca3af">{{ tallyNote }}</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isToday }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex: 1; min-height: 0">
+<div style="flex: 1 1 520px; min-width: 0; padding: 8px 8px 0; box-sizing: border-box">
+<div style="font-size: 12px; font-weight: 600; padding: 4px 0 8px 40px">{{ focusHeader }}</div>
+<div data-cal-scroll="1" style="height: calc(100vh - 150px); min-height: 420px; overflow: auto; border-top: 1px solid #EFEDEB">
+<sc-for list="{{ focusDays }}" as="d" hint-placeholder-count="1">
+<div style="padding: 3px 4px 3px 44px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #EFEDEB; min-height: 18px">
+<sc-for list="{{ d.allDay }}" as="a" hint-placeholder-count="0"><div style="position: relative; font-size: 11px; padding: 3px 6px 3px {{ a.padL }}px; border-radius: 6px; background: {{ a.bg }}; border: 1px {{ a.borderStyle }} {{ a.border }}; color: {{ a.fg }}; text-decoration: {{ a.deco }}"><sc-if value="{{ a.checkable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ a.check }}" aria-label="Complete" style="position: absolute; left: 4px; top: 3px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid {{ a.fg }}; background: {{ a.boxBg }}; color: #fff; font-size: 9px; line-height: 10px; padding: 0">{{ a.boxMark }}</button></sc-if>{{ a.title }}</div></sc-for>
+</div>
+<div style="display: flex">
+<div style="flex: 0 0 40px; position: relative; height: {{ calH }}px">
+<sc-for list="{{ hourLabels }}" as="h" hint-placeholder-count="18"><span style="position: absolute; right: 6px; top: {{ h.top }}px; font-size: 10px; color: #9ca3af">{{ h.label }}</span></sc-for>
+</div>
+<div style="flex: 1; position: relative; height: {{ calH }}px; border-left: 1px solid #EFEDEB">
+<sc-for list="{{ d.hours }}" as="hl" hint-placeholder-count="18"><div style="position: absolute; left: 0; right: 0; top: {{ hl.top }}px; border-top: 1px dashed #E7E3DF"></div></sc-for>
+<sc-for list="{{ d.zones }}" as="z" hint-placeholder-count="6"><div style="position: absolute; left: 0; right: 0; top: {{ z.top }}px; height: {{ z.h }}px; background: {{ z.bg }}; box-shadow: {{ z.ring }}"><div style="position: absolute; top: 1px; right: 6px; font-size: 10px; font-weight: {{ z.weight }}; color: hsl(220,10%,40%); white-space: nowrap">{{ z.label }}</div></div></sc-for>
+<sc-for list="{{ d.items }}" as="it" hint-placeholder-count="5">
+<div style="position: absolute; top: {{ it.top }}px; height: {{ it.h }}px; left: {{ it.left }}; width: {{ it.width }}; box-sizing: border-box; background: {{ it.bg }}; border: 1px {{ it.borderStyle }} {{ it.border }}; border-radius: 8px; padding: 3px 6px 3px {{ it.padL }}px; overflow: hidden; opacity: {{ it.opacity }}">
+<sc-if value="{{ it.checkable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ it.check }}" aria-label="Complete" style="position: absolute; left: 5px; top: 4px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid {{ it.fg }}; background: {{ it.boxBg }}; color: #fff; font-size: 9px; line-height: 10px; padding: 0">{{ it.boxMark }}</button></sc-if>
+<div style="font-size: 11px; font-weight: 500; color: {{ it.fg }}; text-decoration: {{ it.deco }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.title }}</div>
+<sc-if value="{{ it.showMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 10px; color: {{ it.fg }}; opacity: 0.75">{{ it.meta }}</div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ d.showNow }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; right: 0; top: {{ d.nowTop }}px; border-top: 2px solid #E14747; z-index: 25"></div></sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 0 1 460px; min-width: 340px; border-left: 1px solid #E7E3DF; background: #fff; height: calc(100vh - 92px); overflow: auto">
+<div style="padding: 18px 20px 40px; display: flex; flex-direction: column; gap: 22px">
+<div style="border: 1px solid #E7E3DF; border-radius: 12px; background: #fff; overflow: hidden">
+<div style="background: hsl(220,10%,93%); padding: 10px 14px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #EA6657">{{ focusNow.kind }}</span>
+<span style="font-size: 15px; font-weight: 600; color: hsl(220,10%,22%)">{{ focusNow.text }}</span>
+<span style="margin-left: auto; font-size: 12px; color: hsl(220,10%,40%)">{{ focusNow.next }}</span>
+</div>
+<div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{ focusNow.empty }}" hint-placeholder-val="{{ false }}"><div style="color: #6b7280; font-size: 13px">Nothing planned for this block.</div></sc-if>
+<sc-for list="{{ focusNow.tasks }}" as="ft" hint-placeholder-count="1">
+<div style="border: 1px dashed hsla(0,72%,58%,0.6); background: hsla(0,60%,85%,0.35); border-radius: 10px; padding: 12px 14px">
+<div style="display: flex; gap: 8px; align-items: baseline"><span style="font-size: 16px; font-weight: 600; flex: 1">{{ ft.title }}</span><span style="font-size: 12px; color: #6b7280; white-space: nowrap">{{ ft.when }}</span></div>
+<sc-if value="{{ ft.hasNotes }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: #4b5563; margin-top: 4px; word-break: break-word">{{ ft.notes }}</div></sc-if>
+<div style="display: flex; gap: 8px; margin-top: 10px">
+<button onClick="{{ ft.done }}" style="border: 1px solid #1D212B; background: #1D212B; color: #fff; border-radius: 8px; padding: 6px 14px; font-size: 13px">✓ Complete</button>
+<button onClick="{{ ft.notToday }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 6px 12px; font-size: 13px">Not today</button>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div>
+<div style="font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #9ca3af; margin-bottom: 8px">Notes for tonight’s retro</div>
+<div style="display: flex; gap: 6px">
+<input aria-label="Note" type="text" value="{{ noteText }}" onChange="{{ onNoteChange }}" onKeyDown="{{ onNoteKey }}" placeholder="How’s it going? Enter to add" style="flex: 1; min-width: 0; border: 1px solid #E7E3DF; border-radius: 8px; padding: 9px 12px; font-size: 13px">
+<button onClick="{{ addNote }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 0 12px; font-size: 13px">Add</button>
+</div>
+<div style="font-size: 12px; color: #6b7280; margin-top: 5px">Is it a task, not a note? <button onClick="{{ sendToInbox }}" style="border: none; background: transparent; color: #B4443A; text-decoration: underline; font-size: 12px; padding: 0">Send it to the Inbox</button> <span style="color: {{ captureNoteColor }}">{{ captureNote }}</span></div>
+<div style="margin-top: 10px">
+<sc-if value="{{ noJournal }}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: #9ca3af">Nothing yet today. Completions and tasks you send back land here on their own.</div></sc-if>
+<sc-for list="{{ journal }}" as="j" hint-placeholder-count="3"><div style="display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #EFEDEB"><span style="flex: 0 0 56px; font-size: 12px; color: #9ca3af">{{ j.time }}</span><span style="flex: 1; font-size: 13px; color: {{ j.fg }}">{{ j.text }}</span></div></sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isInbox }}" hint-placeholder-val="{{ false }}">
+<div style="max-width: 980px; width: 100%; margin: 0 auto; padding: 18px 20px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+<input aria-label="Add a task" type="text" value="{{ captureText }}" onChange="{{ onCaptureChange }}" onKeyDown="{{ onCaptureKey }}" placeholder="+ Add a task..." style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 9px 12px; font-size: 13px">
+<div style="color: #6b7280; font-size: 13px">Everything captured since the last sort. Decide each one; nothing moves until you submit.</div>
+<sc-if value="{{ hasResult }}" hint-placeholder-val="{{ false }}"><div style="background: #EAF5EE; border: 1px solid #BFE0CB; color: #1E5631; border-radius: 8px; padding: 8px 12px; font-size: 13px">{{ sortResult }}</div></sc-if>
+<sc-if value="{{ noCaptures }}" hint-placeholder-val="{{ false }}"><div style="color: #9ca3af; padding: 16px 0">Inbox is empty.</div></sc-if>
+<sc-for list="{{ sortRows }}" as="r" hint-placeholder-count="2">
+<div style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: {{ r.bg }}">
+<div style="flex: 1 1 220px; min-width: 0"><div style="font-size: 13px; font-weight: 500">{{ r.title }}</div><div style="font-size: 12px; color: #9ca3af">{{ r.meta }}<span style="color: #B4443A">{{ r.flag }}</span></div></div>
+<div style="display: flex; gap: 4px; opacity: {{ r.sortOpacity }}"><sc-for list="{{ r.lanes }}" as="ln" hint-placeholder-count="2"><button onClick="{{ ln.pick }}" style="height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid {{ ln.border }}; background: {{ ln.bg }}; color: {{ ln.fg }}; font-size: 12px">{{ ln.v }}</button></sc-for></div>
+<select aria-label="Investment" value="{{ r.inv }}" onChange="{{ r.onInv }}" style="height: 28px; border: 1px solid #E7E3DF; border-radius: 6px; font-size: 12px; opacity: {{ r.sortOpacity }}"><sc-for list="{{ invOptions }}" as="io" hint-placeholder-count="7"><option value="{{ io.v }}">{{ io.label }}</option></sc-for></select>
+<div style="display: flex; gap: 4px; margin-left: auto"><sc-for list="{{ r.actions }}" as="ac" hint-placeholder-count="3"><button onClick="{{ ac.pick }}" style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid {{ ac.border }}; background: {{ ac.bg }}; color: {{ ac.fg }}; font-size: 12px">{{ ac.v }}</button></sc-for></div>
+</div>
+</sc-for>
+<div style="display: flex; align-items: center; gap: 10px; margin-top: 4px">
+<button onClick="{{ submitSort }}" style="border: none; background: #EA6657; color: #fff; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 500">{{ submitLabel }}</button>
+<span style="color: #9ca3af; font-size: 12px">{{ undecidedNote }}</span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 40px; color: #6b7280; font-size: 14px">{{ otherText }}</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ settingsOpen }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ closeSettings }}" style="position: fixed; inset: 0; background: rgba(29,33,43,0.25); z-index: 100"></div>
+<div style="position: fixed; top: 0; right: 0; bottom: 0; width: 400px; background: #fff; z-index: 101; box-shadow: -8px 0 24px rgba(0,0,0,0.08); display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid #EFEDEB"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em">CALENDAR SETTINGS</span><button onClick="{{ closeSettings }}" aria-label="Close" style="margin-left: auto; border: none; background: transparent; font-size: 18px; color: #6b7280">×</button></div>
+<div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; overflow: auto">
+<label style="font-size: 12px; font-weight: 500">Wake Up (Hour 0-23)<input type="number" min="0" max="23" value="{{ wakeStr }}" onChange="{{ onWake }}" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #E7E3DF; border-radius: 6px; padding: 8px 10px; font-size: 13px"></label>
+<label style="font-size: 12px; font-weight: 500">Go to Bed (Hour 0-23)<input type="number" min="1" max="24" value="{{ bedStr }}" onChange="{{ onBed }}" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #E7E3DF; border-radius: 6px; padding: 8px 10px; font-size: 13px"></label>
+<div style="font-size: 11px; color: #6b7280">Adjusting these will change the visible range of your daily calendar.</div>
+<div style="font-size: 12px; font-weight: 600; margin-top: 6px">Calendar Feeds</div>
+<sc-for list="{{ feedRows }}" as="f" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; padding: 6px 0; border-bottom: 1px solid #EFEDEB">
+<span style="width: 9px; height: 9px; border-radius: 50%; background: {{ f.dot }}"></span>
+<span style="flex: 1; font-weight: 500; color: {{ f.nameFg }}">{{ f.name }}</span>
+<button onClick="{{ f.toggleShare }}" style="border: none; background: transparent; font-size: 11px; color: {{ f.shareFg }}; padding: 0">{{ f.share }}</button>
+<button onClick="{{ f.toggleDisplay }}" style="border: none; background: transparent; font-size: 11px; color: #6b7280; padding: 0">{{ f.display }}</button>
+<button onClick="{{ f.toggleOn }}" style="border: none; background: transparent; font-size: 11px; color: #1D212B; padding: 0">{{ f.on }}</button>
+<span style="font-size: 11px; color: #9ca3af">edit</span><span style="font-size: 11px; color: #9ca3af">del</span>
+</div>
+</sc-for>
+<button style="border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 8px; font-size: 12px; color: #6b7280">+ Add Calendar</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasEventModal }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ closeEvent }}" style="position: fixed; inset: 0; background: rgba(29,33,43,0.25); z-index: 100; display: flex; align-items: center; justify-content: center">
+<div style="background: #fff; border-radius: 12px; padding: 18px 20px; width: 360px; box-shadow: 0 12px 32px rgba(0,0,0,0.12)">
+<div style="font-size: 15px; font-weight: 600">{{ eventModal.title }}</div>
+<div style="font-size: 13px; color: #6b7280; margin-top: 4px">{{ eventModal.when }}</div>
+<div style="font-size: 12px; color: #9ca3af; margin-top: 10px; border-top: 1px solid #EFEDEB; padding-top: 10px">{{ eventModal.feed }}</div>
+</div>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+var PX = 52;
+var SIZE_LABEL = { S: '<15 min', M: '<1 hr', L: '<3 hr' };
+var SIZE_DUR = { S: 0.25, M: 1, L: 3 };
+var INV = ['', 'Find a new job', 'Baby-proof the house', 'Personal growth', 'Improve the house', 'Professional L&D', 'Recurring maintenance', 'Oliver'];
+function invName(v) { return v || '(uncategorized)'; }
+var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+var TASKS = [
+  ['u3','mandatory school reporter training','M',true,''],
+  ['u2','follow the AgentOS program','L',true,''],
+  ['u4','Explore Exponent','M',true,'',{ notes: 'https://www.tryexponent.com/' }],
+  ['u1','fix task queue','L',true,''],
+  ['j4','review job listings','M',true,'Find a new job',{ due: '2026-12-13T07:17', recur: 7, last: 'Dec 6, 7:17am' }],
+  ['j3','Polish the GitHub projects — clean README, works on someone else\'s machine, document what it does and why','L',true,'Find a new job'],
+  ['j1','Follow up on Target Company list','L',true,'Find a new job'],
+  ['j2','Identify and join networking groups relevant to your Candidate-Market Fit','L',true,'Find a new job'],
+  ['b1','secure console table to wall','M',true,'Baby-proof the house',{ h: true }],
+  ['b2','secure plant pedestal to wall','L',true,'Baby-proof the house',{ h: true }],
+  ['g2','Cycle review','M',true,'Personal growth',{ due: '2026-12-18', recur: 14, routine: { start: 8.75, dur: 1.25 } }],
+  ['g3','Coach session','M',true,'Personal growth',{ due: '2026-12-09', recur: 7, routine: { start: 14.25, dur: 0.75 } }],
+  ['h0','refresh documentation for homeowner\'s insurance','M',true,'Improve the house',{ h: true }],
+  ['p1','build an EA / family manager','L',true,'Professional L&D'],
+  ['x1','Book a therapist','S',false,''],
+  ['j5','Book follow-up session with Matte','S',false,'Find a new job'],
+  ['j6','Offer conversation prep','M',false,'Find a new job'],
+  ['g1','Read the comfort crisis','M',false,'Personal growth'],
+  ['h1','buy new doormats','S',false,'Improve the house'],
+  ['h2','repair Weber grill igniter','S',false,'Improve the house'],
+  ['h3','review homeowners insurance policy','S',false,'Improve the house'],
+  ['h4','fix leaky outdoor faucets','M',false,'Improve the house'],
+  ['h5','clear leaves from gutters','M',false,'Improve the house'],
+  ['h6','caulk baseboards','M',false,'Improve the house'],
+  ['h7','Kill ivy in backyard','M',false,'Improve the house'],
+  ['l1','read: AI evals cheatsheet','M',false,'Professional L&D'],
+  ['l2','develop familiarity with multi-agent workflows','M',false,'Professional L&D'],
+  ['l3','watch: how to prototype with AI','M',false,'Professional L&D'],
+  ['l4','overcoming networking obstacles','L',false,'Professional L&D'],
+  ['r0','fill tanks','M',false,'Recurring maintenance',{ due: '2026-06-01', recur: 14, h: true }],
+  ['r1','buy fresh bleach','S',false,'Recurring maintenance'],
+  ['r2','make an aquarium maintenance chart','S',false,'Recurring maintenance'],
+  ['r3','get haircut','M',false,'Recurring maintenance'],
+  ['o1','develop a behavior improvement program for Oliver','M',false,'Oliver']
+].map(function (a) { var x = a[5] || {}; return { id: a[0], title: a[1], size: a[2], vital: a[3], inv: a[4], due: x.due || '', recur: x.recur || 0, last: x.last || '', notes: x.notes || '', h: !!x.h, routine: x.routine || null }; });
+
+var PLACED = {
+  u1: { date: '2026-12-09', start: 12.25, dur: 1 },
+  g3: { date: '2026-12-09', start: 14.25, dur: 0.75 },
+  r0: { date: '2026-12-09', start: 15, dur: 0.75 },
+  u3: { date: '2026-12-10', start: 14, dur: 1 },
+  b1: { date: '2026-12-10', start: 11.5, dur: 0.5 },
+  g2: { date: '2026-12-18', start: 8.75, dur: 1.25 }
+};
+
+var GREY = ['hsl(0,0%,94%)', 'hsl(0,0%,80%)', 'hsl(0,0%,28%)'], ROSE = ['hsl(330,38%,93%)', 'hsl(330,28%,82%)', 'hsl(330,32%,30%)'];
+var EVENTS = [
+  ['2026-12-09','Run Club',7.83,8.5,GREY,'Howard Kao'],
+  ['2026-12-09','Bi-Weekly JSC Moderator Call',9,10,ROSE,'Howard Kao'],
+  ['2026-12-09','Hanwen shuttle pickup',13.5,14.2,GREY,'chauffeur'],
+  ['2026-12-09','Hanwen pickup',16.25,17.45,GREY,'chauffeur'],
+  ['2026-12-10','PROPERTY TAX DEADLINE',null,null,GREY,'JAC+HK'],
+  ['2026-12-10','BART dropoff',9,9.45,GREY,'chauffeur'],
+  ['2026-12-10','JSC - post agenda bi weekly',10,11,ROSE,'Howard Kao'],
+  ['2026-12-10','BART pickup',15.75,16.2,GREY,'chauffeur'],
+  ['2026-12-10','Wildwood pickup',16.75,17.2,GREY,'chauffeur'],
+  ['2026-12-10','take out the trash',18.5,18.75,GREY,'JAC+HK',true],
+  ['2026-12-11','Never Search Alone: Recruiter Rapid-fire Live Event',9,10,ROSE,'Howard Kao'],
+  ['2026-12-11','Hanwen shuttle pickup',14.75,15.45,GREY,'chauffeur'],
+  ['2026-12-11','pay Qianhua',15.5,15.92,GREY,'JAC+HK',true],
+  ['2026-12-11','Hanwen pickup',16.25,17.45,GREY,'chauffeur'],
+  ['2026-12-11','Wildwood Winterfest',17,19,GREY,'JAC+HK'],
+  ['2026-12-11','Weekly meal planning',21.5,22,GREY,'JAC+HK',true],
+  ['2026-12-12','review spending for fraud',null,null,GREY,'Howard Kao'],
+  ['2026-12-13','Great Train Show',10,15.9,GREY,'JAC+HK'],
+  ['2026-12-13','Emeryville Santa',12,15,GREY,'JAC+HK']
+];
+function dayNum(k) { var p = k.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
+function keyOf(n) { var d = new Date(n * 86400000); var m = d.getUTCMonth() + 1, dd = d.getUTCDate(); return d.getUTCFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd; }
+function addDays(k, n) { return keyOf(dayNum(k) + n); }
+function wdOf(k) { return new Date(dayNum(k) * 86400000).getUTCDay(); }
+function dateLabel(k) { var d = new Date(dayNum(k) * 86400000); return WD[d.getUTCDay()] + ', ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); }
+function fmt(h) { var hr = Math.floor(h + 1e-6), mn = Math.round((h - hr) * 60); if (mn === 60) { hr++; mn = 0; } var ap = hr >= 12 && hr < 24 ? 'pm' : 'am'; var h12 = hr % 12 === 0 ? 12 : hr % 12; return h12 + (mn ? ':' + (mn < 10 ? '0' : '') + mn : '') + ap; }
+function fmtAmPm(t) { var p = t.split(':'), h = +p[0]; return (h % 12 === 0 ? 12 : h % 12) + ':' + p[1] + (h >= 12 ? ' PM' : ' AM'); }
+function snap(h) { return Math.round(h * 4) / 4; }
+function eventsFor(k) {
+  var wd = wdOf(k), out = EVENTS.filter(function (e) { return e[0] === k; }).map(function (e) { return { title: e[1], s: e[2], e: e[3], c: e[4], feed: e[5], avail: !!e[6] }; });
+  if (wd >= 1 && wd <= 5) out.push({ title: 'Wildwood dropoff', s: 8.25, e: 8.67, c: GREY, feed: 'chauffeur' });
+  if (wd <= 4) out.push({ title: 'Make Genevieve\'s lunch', s: 20.75, e: 21.08, c: GREY, feed: 'JAC+HK' });
+  return out;
+}
+function zonesFor(k) {
+  var wd = wdOf(k);
+  if (wd === 0 || wd === 6) return [];
+  var z = [['Coffee, stretch, pushups', 5.75, 6.17], ['Plan the day', 6.17, 6.5], ['Creative', wd === 4 ? 9.5 : 8.75, 11.5], ['House chores (30 min max)', 11.5, 12], ['Meditate', 12, 12.25]];
+  if (wd === 5) z.push(['Analytical: money + capture note', 12.25, 14], ['Run + shower (floor)', 14, 14.67]);
+  else z.push(['Analytical', 12.25, 13.5]);
+  if (wd === 4) z.push(['Gym (ambition)', 14, 15], ['Groceries (Whole Foods by BART)', 15.25, 15.75]);
+  z.push(['Lights out', 22, 22.5]);
+  return z.map(function (a) { return { title: a[0], s: a[1], e: a[2] }; });
+}
+function lanes(items) {
+  items.sort(function (a, b) { return a.s - b.s || b.e - a.e; });
+  var cluster = [], colsEnd = [], clusterEnd = -1;
+  function flush() { var n = colsEnd.length; cluster.forEach(function (it) { it.n = n; }); cluster = []; colsEnd = []; clusterEnd = -1; }
+  items.forEach(function (it) {
+    var ve = Math.max(it.e, it.s + 0.4);
+    if (cluster.length && it.s >= clusterEnd) flush();
+    var c = 0; while (c < colsEnd.length && colsEnd[c] > it.s) c++;
+    colsEnd[c] = ve; it.col = c; cluster.push(it); clusterEnd = Math.max(clusterEnd, ve);
+  });
+  flush();
+  return items;
+}
+
+var MOMENTS = [
+  { id: 'm1', when: 'Wed 6:10am', label: 'Plan the day', view: 'plan', date: '2026-12-09', h: 6.17, tryText: 'Plan is your current Me view with these changes: no sizes, Complete lives inside an opened task, each investment is its own box (two columns), due dates sit on the task line, and captures wait in the Inbox tab. Everything else works as it does now: drag tasks to any time on any day, move or resize them, 2 or 5 days, \u2190 \u2192, \u2699 for feeds.' },
+  { id: 'm2', when: 'Wed 1:20pm', label: 'Heads down', view: 'today', date: '2026-12-09', h: 13.33, tryText: 'Today is just your day: the calendar, a Now card, and notes for tonight\u2019s retro. Complete a task with the circle on its calendar block or with Complete on the Now card. Nothing from your lists appears here.' },
+  { id: 'm3', when: 'Wed 2:20pm', label: 'Coach session', view: 'today', date: '2026-12-09', h: 14.33, tryText: 'Jot a note (Enter) about how it is going, or send a stray to-do to the Inbox instead. Completions and Not today land in the notes on their own, so the retro has a record of the day.' },
+  { id: 'm4', when: 'Fri 12:15pm', label: 'Sort the Inbox', view: 'inbox', date: '2026-12-11', h: 12.25, tryText: 'Decide each capture (Vital or Other and an investment, or icebox, next week, delete), then submit them together. Anything you captured earlier in the walkthrough is here.' }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.drag = null; this.resizing = null;
+    this.state = {
+      moment: 'm1', view: 'plan', nowDate: '2026-12-09', nowH: 6.17, startDate: '2026-12-09', dayCount: 5, wake: 5, bed: 23,
+      lane: 'V', onlySmall: false, collapsed: {}, openId: null, notesOpen: {}, dueOpen: {}, scheduleOpen: null,
+      tasks: TASKS, placed: PLACED, ghosts: [], doneIds: {}, doneLog: [], iceboxed: 0, deleted: 0,
+      captures: [{ id: 'c1', title: 'buy replacement wiper blades (silicone)', day: '' }, { id: 'c2', title: 'buy Tesla cabin air filter', day: '' }],
+      captureText: '', noteText: '', journal: [], captureNote: '', captureErr: false, dec: {}, sortResult: '',
+      settingsOpen: false, eventModal: null, preview: null, refreshing: false, otherTab: '',
+      feeds: [{ name: 'Howard Kao', shared: false, zones: false, on: true }, { name: 'chauffeur', shared: false, zones: false, on: true }, { name: 'JAC+HK', shared: true, zones: false, on: true }, { name: 'ideal schedule', shared: false, zones: true, on: true }]
+    };
+    this.scrollToNow(400);
+  }
+  scrollToNow(ms) {
+    var self = this;
+    setTimeout(function () {
+      var y = Math.max(0, (self.state.nowH - self.state.wake) * PX - 140);
+      document.querySelectorAll('[data-cal-scroll]').forEach(function (el) { el.scrollTop = y; });
+    }, ms || 60);
+  }
+  goMoment(m) { this.setState({ moment: m.id, view: m.view, nowDate: m.date, nowH: m.h, startDate: m.date, openId: null, preview: null }); this.scrollToNow(); }
+  setView(v) { this.setState({ view: v, otherTab: '' }); this.scrollToNow(); }
+  feedOn(name) { var f = this.state.feeds.find(function (x) { return x.name === name; }); return !f || f.on; }
+  zonesOn() { return this.state.feeds.some(function (f) { return f.zones && f.on; }); }
+  logEntry(kind, text) { return this.state.journal.concat([{ date: this.state.nowDate, h: this.state.nowH, kind: kind, text: text }]); }
+  addNote() { var t = (this.state.noteText || '').trim(); if (!t) return; this.setState({ journal: this.logEntry('note', t), noteText: '' }); }
+  notToday(t) { var p = Object.assign({}, this.state.placed); delete p[t.id]; this.setState({ placed: p, journal: this.logEntry('back', t.title) }); }
+  capture(text) {
+    var t = ((text !== undefined ? text : this.state.captureText) || '').trim();
+    if (!t) { this.setState({ captureNote: 'Type something first.', captureErr: true }); return; }
+    var c = { id: 'c' + Date.now(), title: t, day: WD[wdOf(this.state.nowDate)] + ' ' + fmt(this.state.nowH) };
+    this.setState({ captures: this.state.captures.concat([c]), journal: this.logEntry('inbox', t), captureText: '', noteText: '', captureNote: 'Captured to the Inbox.', captureErr: false });
+  }
+  setPlaced(id, val) {
+    var p = Object.assign({}, this.state.placed);
+    if (val) p[id] = val; else delete p[id];
+    this.setState({ placed: p, preview: null });
+  }
+  patchTask(id, patch) { this.setState({ tasks: this.state.tasks.map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x; }) }); }
+  complete(id) {
+    var s = this.state, t = s.tasks.find(function (x) { return x.id === id; }); if (!t) return;
+    var p = s.placed[id], ghosts = s.ghosts.slice(), placed = Object.assign({}, s.placed), doneIds = Object.assign({}, s.doneIds);
+    if (p) ghosts.push({ id: id + '@' + p.date, title: t.title, date: p.date, start: p.start, dur: p.dur, allDay: !!p.allDay, routine: !!t.routine });
+    var log = s.doneLog.concat([{ title: t.title, date: s.nowDate }]);
+    var tasks = s.tasks;
+    if (t.recur) {
+      var base = t.due ? t.due.slice(0, 10) : s.nowDate, next = base;
+      while (dayNum(next) <= dayNum(s.nowDate)) next = addDays(next, t.recur);
+      var due = next + (t.due && t.due.length > 10 ? t.due.slice(10) : '');
+      tasks = tasks.map(function (x) { return x.id === id ? Object.assign({}, x, { due: due, last: dateLabel(s.nowDate).slice(5) }) : x; });
+      if (t.routine) placed[id] = { date: next, start: t.routine.start, dur: t.routine.dur }; else delete placed[id];
+    } else { doneIds[id] = true; delete placed[id]; }
+    this.setState({ tasks: tasks, placed: placed, ghosts: ghosts, doneIds: doneIds, doneLog: log, journal: this.logEntry('done', t.title), openId: s.openId === id ? null : s.openId });
+  }
+  startDrag(e, info) {
+    if (this.resizing) { e.preventDefault(); return; }
+    this.drag = info;
+    if (e.dataTransfer) { e.dataTransfer.setData('text/plain', info.id); e.dataTransfer.effectAllowed = 'move'; }
+  }
+  timedFromEvent(e) {
+    var r = e.currentTarget.getBoundingClientRect(), s = this.state, d = this.drag;
+    var start = snap((e.clientY - r.top) / PX + s.wake - (d.grab || 0));
+    return Math.min(Math.max(start, s.wake), s.bed - d.dur);
+  }
+  colOver(date, e) {
+    if (!this.drag) return; e.preventDefault();
+    var st = this.timedFromEvent(e), pv = this.state.preview;
+    if (!pv || pv.date !== date || pv.start !== st || pv.allDay) this.setState({ preview: { date: date, start: st, dur: this.drag.dur } });
+  }
+  colDrop(date, e) {
+    if (!this.drag) return; e.preventDefault();
+    var st = this.timedFromEvent(e), d = this.drag; this.drag = null;
+    this.setPlaced(d.id, { date: date, start: st, dur: d.dur });
+  }
+  allOver(date, e) { if (!this.drag) return; e.preventDefault(); var pv = this.state.preview; if (!pv || pv.date !== date || !pv.allDay) this.setState({ preview: { date: date, allDay: true } }); }
+  allDrop(date, e) { if (!this.drag) return; e.preventDefault(); var d = this.drag; this.drag = null; this.setPlaced(d.id, { date: date, allDay: true, dur: d.dur }); }
+  rowDrop(target, e) {
+    var d = this.drag; if (!d || !d.fromRail || d.id === target.id) return;
+    e.preventDefault(); this.drag = null;
+    var tasks = this.state.tasks.slice(), from = tasks.findIndex(function (x) { return x.id === d.id; });
+    var moved = tasks.splice(from, 1)[0], to = tasks.findIndex(function (x) { return x.id === target.id; });
+    tasks.splice(to, 0, moved);
+    this.setState({ tasks: tasks, preview: null });
+  }
+  startResize(id, e) {
+    e.preventDefault(); e.stopPropagation();
+    var self = this, p = this.state.placed[id]; if (!p) return;
+    this.resizing = { id: id, y0: e.clientY, dur0: p.dur };
+    function mv(ev) { var r = self.resizing; if (!r) return; var dur = Math.max(0.25, snap(r.dur0 + (ev.clientY - r.y0) / PX)); var cur = self.state.placed[id]; if (cur && cur.dur !== dur) self.setPlaced(id, Object.assign({}, cur, { dur: dur })); }
+    function up() { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); setTimeout(function () { self.resizing = null; }, 0); }
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  }
+  focusInList(id) {
+    var t = this.state.tasks.find(function (x) { return x.id === id; }); if (!t) return;
+    var c = Object.assign({}, this.state.collapsed); c[invName(t.inv)] = false;
+    this.setState({ lane: t.vital ? 'V' : 'O', openId: id, collapsed: c, onlySmall: false });
+  }
+  setDec(id, patch) { var d = Object.assign({}, this.state.dec); d[id] = Object.assign({}, d[id] || {}, patch); this.setState({ dec: d, sortResult: '' }); }
+  submitSort() {
+    var s = this.state, tasks = s.tasks.slice(), keep = [], n = { list: 0, next: 0, icebox: 0, del: 0 };
+    s.captures.forEach(function (c) {
+      var d = s.dec[c.id] || {};
+      if (d.action === 'delete') { n.del++; return; }
+      if (d.action === 'icebox') { n.icebox++; return; }
+      if (d.action === 'next') { n.next++; keep.push(c); return; }
+      if (d.vital !== undefined) { n.list++; tasks.push({ id: 'n' + c.id, title: c.title, size: d.size, vital: d.vital, inv: d.inv || '', due: '', recur: 0, last: '', notes: '', h: false, routine: null }); return; }
+      keep.push(c);
+    });
+    var parts = [];
+    if (n.list) parts.push(n.list + ' into your lists');
+    if (n.next) parts.push(n.next + ' left for next week');
+    if (n.icebox) parts.push(n.icebox + ' to the icebox');
+    if (n.del) parts.push(n.del + ' deleted');
+    this.setState({ tasks: tasks, captures: keep, dec: {}, iceboxed: s.iceboxed + n.icebox, sortResult: parts.length ? 'Done: ' + parts.join(', ') + '.' : 'Nothing was decided yet.' });
+  }
+
+  dueInfo(t) {
+    if (!t.due) return null;
+    var dk = t.due.slice(0, 10), tm = t.due.length > 10 ? t.due.slice(11, 16) : '';
+    var diff = dayNum(dk) - dayNum(this.state.nowDate);
+    var label = dateLabel(dk) + (tm ? ' · ' + fmtAmPm(tm) : '');
+    var prefix = diff < 0 ? 'Overdue · ' : diff === 0 ? 'Today · ' : diff === 1 ? 'Tomorrow · ' : '';
+    return { label: prefix + label, diff: diff, urgent: diff <= 7, color: diff < 0 ? '#B4443A' : diff <= 7 ? '#A15C07' : '#9ca3af', weight: diff <= 7 ? 500 : 400 };
+  }
+
+  buildDay(k, interactive, byId) {
+    var self = this, s = this.state, isNowDay = k === s.nowDate;
+    var timed = [], allDay = [];
+    eventsFor(k).forEach(function (ev) {
+      if (!self.feedOn(ev.feed)) return;
+      var click = interactive ? function () { self.setState({ eventModal: { title: ev.title, when: dateLabel(k) + (ev.s === null ? ' · all day' : ' · ' + fmt(ev.s) + '–' + fmt(ev.e)), feed: ev.feed + (ev.avail ? ' · shows as available' : '') } }); } : null;
+      if (ev.s === null) allDay.push({ title: ev.title, bg: '#fff', border: '#E7E3DF', borderStyle: 'solid', fg: '#4b5563', click: click, draggable: false, removable: false });
+      else timed.push({ s: ev.s, e: ev.e, title: ev.title, meta: ev.avail ? 'available' : fmt(ev.s) + '–' + fmt(ev.e), bg: ev.c[0], border: ev.c[1], borderStyle: 'solid', fg: ev.c[2], click: click, draggable: false, cursor: 'pointer', removable: false, resizable: false, opacity: 1, deco: 'none', z: 2 });
+    });
+    Object.keys(s.placed).forEach(function (id) {
+      var p = s.placed[id], t = byId[id]; if (!t || p.date !== k) return;
+      var title = (t.routine ? '↻ ' : '') + t.title;
+      if (p.allDay) {
+        allDay.push({ checkable: !interactive, check: function (e) { e.stopPropagation(); self.complete(id); }, boxBg: 'transparent', boxMark: '', deco: 'none', title: title, bg: 'hsla(0,60%,85%,0.9)', border: 'hsla(0,72%,58%,0.6)', borderStyle: 'dashed', fg: 'hsl(0,60%,30%)', draggable: interactive, removable: interactive,
+          dragStart: function (e) { self.startDrag(e, { id: id, dur: 1, grab: 0 }); }, remove: function (e) { e.stopPropagation(); self.setPlaced(id, null); }, click: interactive ? function () { self.focusInList(id); } : null });
+        return;
+      }
+      timed.push({ checkable: !interactive, check: function (e) { e.stopPropagation(); self.complete(id); }, boxBg: 'transparent', boxMark: '', s: p.start, e: p.start + p.dur, title: title, meta: fmt(p.start) + '–' + fmt(p.start + p.dur), bg: 'hsla(0,60%,85%,0.9)', border: 'hsla(0,72%,58%,0.65)', borderStyle: 'dashed', fg: 'hsl(0,60%,30%)',
+        draggable: interactive, cursor: interactive ? 'grab' : 'default', removable: interactive, resizable: interactive, opacity: s.preview && self.drag && self.drag.id === id ? 0.45 : 1, deco: 'none', z: 5,
+        dragStart: function (e) { var r = e.currentTarget.getBoundingClientRect(); self.startDrag(e, { id: id, dur: p.dur, grab: (e.clientY - r.top) / PX }); },
+        remove: function (e) { e.stopPropagation(); self.setPlaced(id, null); },
+        resizeDown: function (e) { self.startResize(id, e); },
+        click: interactive ? function () { self.focusInList(id); } : null });
+    });
+    s.tasks.forEach(function (t) {
+      if (!t.routine || !t.recur || !t.due || s.doneIds[t.id]) return;
+      for (var d = addDays(t.due.slice(0, 10), t.recur), i = 0; i < 6; d = addDays(d, t.recur), i++) {
+        if (d === k) timed.push({ s: t.routine.start, e: t.routine.start + t.routine.dur, title: '↻ ' + t.title, meta: 'usual time', bg: 'rgba(255,255,255,0.6)', border: 'hsla(0,72%,58%,0.45)', borderStyle: 'dashed', fg: 'hsl(0,40%,40%)', draggable: false, cursor: 'default', removable: false, resizable: false, opacity: 0.8, deco: 'none', z: 3 });
+      }
+    });
+    s.ghosts.forEach(function (g) {
+      if (g.date !== k) return;
+      if (g.allDay) { allDay.push({ checkable: !interactive, check: null, boxBg: '#9ca3af', boxMark: '\u2713', deco: 'line-through', title: g.title, bg: '#F9F7F6', border: '#E7E3DF', borderStyle: 'solid', fg: '#9ca3af', draggable: false, removable: false }); return; }
+      timed.push({ checkable: !interactive, check: null, boxBg: '#9ca3af', boxMark: '\u2713', s: g.start, e: g.start + g.dur, title: (g.routine ? '↻ ' : '') + g.title, meta: 'done', bg: '#F9F7F6', border: '#E7E3DF', borderStyle: 'solid', fg: '#9ca3af', draggable: false, cursor: 'default', removable: false, resizable: false, opacity: 0.8, deco: 'line-through', z: 1 });
+    });
+    lanes(timed);
+    var items = timed.map(function (it) {
+      var hh = Math.max(16, (it.e - it.s) * PX - 2);
+      return Object.assign(it, { top: (it.s - s.wake) * PX + 1, h: hh, showMeta: hh >= 34, padL: it.checkable ? 24 : 6, left: 'calc(' + (it.col / it.n * 100) + '% + 2px)', width: 'calc(' + (100 / it.n) + '% - 4px)' });
+    }).filter(function (it) { return it.e > s.wake && it.s < s.bed; });
+    var zones = [];
+    if (this.zonesOn()) zonesFor(k).forEach(function (z) {
+      if (z.e <= s.wake || z.s >= s.bed) return;
+      var cur = isNowDay && s.nowH >= z.s && s.nowH < z.e;
+      zones.push({ label: z.title, top: (Math.max(z.s, s.wake) - s.wake) * PX, h: (Math.min(z.e, s.bed) - Math.max(z.s, s.wake)) * PX, bg: cur ? 'hsl(220,10%,93%)' : 'hsla(220,10%,95%,0.6)', ring: cur ? 'inset 0 0 0 1.5px hsla(220,10%,40%,0.35)' : 'none', weight: cur ? 700 : 500 });
+    });
+    var hours = []; for (var h = s.wake; h <= s.bed; h++) hours.push({ top: (h - s.wake) * PX });
+    var pv = s.preview && s.preview.date === k ? s.preview : null;
+    return {
+      key: k, header: dateLabel(k) + (isNowDay ? ' (Today)' : ''), headWeight: isNowDay ? 700 : 500,
+      allDay: allDay.map(function (a) { return Object.assign({ deco: 'none' }, a, { padL: a.checkable ? 22 : 6 }); }), items: items, zones: zones, hours: hours,
+      showNow: isNowDay && s.nowH >= s.wake && s.nowH <= s.bed, nowTop: (s.nowH - s.wake) * PX,
+      hasPreview: !!(pv && !pv.allDay), pTop: pv && !pv.allDay ? (pv.start - s.wake) * PX : 0, pH: pv && !pv.allDay ? Math.min(pv.dur, s.bed - pv.start) * PX : 0, pLabel: pv && !pv.allDay ? fmt(pv.start) + '–' + fmt(pv.start + pv.dur) : '',
+      allOutline: pv && pv.allDay ? '1.5px dashed #EA6657' : 'none',
+      colOver: interactive ? function (e) { self.colOver(k, e); } : null, colDrop: interactive ? function (e) { self.colDrop(k, e); } : null,
+      allOver: interactive ? function (e) { self.allOver(k, e); } : null, allDrop: interactive ? function (e) { self.allDrop(k, e); } : null
+    };
+  }
+
+  renderVals() {
+    var self = this, s = this.state, byId = {};
+    s.tasks.forEach(function (t) { byId[t.id] = t; });
+    var active = MOMENTS.find(function (m) { return m.id === s.moment; });
+    var moments = MOMENTS.map(function (m) { var on = s.moment === m.id; return { when: m.when, label: m.label, pick: function () { self.goMoment(m); }, bg: on ? '#1D212B' : '#fff', fg: on ? '#fff' : '#1D212B', border: on ? '#1D212B' : '#E2D3A6' }; });
+    var navDefs = [['today', 'Today'], ['plan', 'Plan'], ['inbox', 'Inbox'], ['Planning', 'Planning'], ['Family', 'Family'], ['Investments', 'Investments']];
+    var navTabs = navDefs.map(function (t, i) {
+      var isOther = i >= 3, on = isOther ? (s.view === 'other' && s.otherTab === t[0]) : s.view === t[0];
+      return { label: t[1], go: isOther ? function () { self.setState({ view: 'other', otherTab: t[0], moment: null }); } : function () { self.setState({ moment: null }); self.setView(t[0]); },
+        bg: on ? '#EA6657' : 'transparent', fg: on ? '#fff' : '#6A7181', gap: i === 3 ? '14px' : '0',
+        hasBadge: t[0] === 'inbox' && s.captures.length > 0, badge: s.captures.length, badgeBg: on ? '#fff' : '#FDF1EF', badgeFg: '#B4443A' };
+    });
+
+    var dayKeys = []; for (var i = 0; i < s.dayCount; i++) dayKeys.push(addDays(s.startDate, i));
+    var calDays = dayKeys.map(function (k) { return self.buildDay(k, true, byId); });
+    var hourLabels = []; for (var h = s.wake; h < s.bed; h++) hourLabels.push({ top: Math.max(0, (h - s.wake) * PX - 6), label: fmt(h) });
+
+    var zt = this.zonesOn() ? zonesFor(s.nowDate) : [];
+    var cur = zt.find(function (z) { return s.nowH >= z.s && s.nowH < z.e; });
+    var nextZ = zt.find(function (z) { return z.s >= (cur ? cur.e : s.nowH); });
+    var nowBar = { show: !!(cur || nextZ), kind: cur ? 'Now' : 'Next', text: cur ? cur.title + ' until ' + fmt(cur.e) : nextZ ? nextZ.title + ' at ' + fmt(nextZ.s) : '', next: cur && nextZ ? 'next: ' + nextZ.title : '' };
+
+    var dues = {}; s.tasks.forEach(function (t) { dues[t.id] = self.dueInfo(t); });
+    var live = s.tasks.filter(function (t) { return !s.doneIds[t.id]; });
+    function inLane(t, lane) { return t.vital === (lane === 'V'); }
+    var invs = INV.slice(); live.forEach(function (t) { if (invs.indexOf(t.inv) < 0) invs.push(t.inv); });
+    var groups = invs.map(function (inv) {
+      var name = invName(inv), all = live.filter(function (t) { return t.inv === inv && inLane(t, s.lane) && (!s.onlySmall || t.size === 'S'); });
+      var urgent = all.filter(function (t) { return dues[t.id] && dues[t.id].urgent; }).sort(function (a, b) { return dues[a.id].diff - dues[b.id].diff; });
+      var rows = urgent.concat(all.filter(function (t) { return !(dues[t.id] && dues[t.id].urgent); }));
+      var collapsed = !!s.collapsed[name];
+      return {
+        name: name, headBorder: collapsed ? 'none' : '1px solid #EFEDEB', caret: collapsed ? '▸' : '▾', collapsed: collapsed, count: rows.length,
+        toggle: function () { var c = Object.assign({}, s.collapsed); c[name] = !collapsed; self.setState({ collapsed: c }); },
+        rows: collapsed ? [] : rows.map(function (t, ri) {
+          var di = dues[t.id], isPlaced = !!s.placed[t.id] || !!t.routine, open = s.openId === t.id;
+          var meta = []; if (di) meta.push(di.label + (t.recur ? ' ↻' : '')); if (t.last) meta.push('last completed ' + t.last);
+          var showNotes = !!t.notes || !!s.notesOpen[t.id], showDueInput = !!t.due || !!s.dueOpen[t.id];
+          return {
+            divider: ri ? '1px solid #F2EFEA' : 'none', title: t.title, sizeLabel: SIZE_LABEL[t.size] || '', size: t.size, inv: t.inv, open: open,
+            hasMeta: meta.length > 0, meta: meta.join(' · '), metaFg: di ? di.color : '#9ca3af', metaWeight: di ? di.weight : 400,
+            titleFg: isPlaced ? '#9ca3af' : '#1D212B', bg: isPlaced ? '#F9F7F6' : '#fff', border: open ? '#D4CFC9' : '#E7E3DF', opacity: isPlaced && !open ? 0.85 : 1, hasAvatar: t.h,
+            toggle: function () { self.setState({ openId: open ? null : t.id }); },
+            complete: function () { self.complete(t.id); },
+            dragStart: function (e) { self.startDrag(e, { id: t.id, dur: s.placed[t.id] && !s.placed[t.id].allDay ? s.placed[t.id].dur : 1, grab: 0, fromRail: true, inv: t.inv, vital: t.vital }); },
+            over: function (e) { var d = self.drag; if (d && d.fromRail && d.inv === t.inv && d.vital === t.vital && d.id !== t.id) e.preventDefault(); },
+            drop: function (e) { var d = self.drag; if (d && d.fromRail && d.inv === t.inv && d.vital === t.vital) self.rowDrop(t, e); },
+            toggleVital: function () { self.patchTask(t.id, { vital: !t.vital }); },
+            vitalBg: t.vital ? '#EA6657' : '#F2F0ED', vitalFg: t.vital ? '#fff' : '#1D212B', vitalBox: t.vital ? '#fff' : 'transparent',
+            onSize: function (e) { self.patchTask(t.id, { size: e.target.value }); },
+            onInv: function (e) { self.patchTask(t.id, { inv: e.target.value }); },
+            showDueBtn: !showDueInput, showDueInput: showDueInput, dueDate: t.due ? t.due.slice(0, 10) : '',
+            addDue: function () { var o = Object.assign({}, s.dueOpen); o[t.id] = true; self.setState({ dueOpen: o }); },
+            onDue: function (e) { self.patchTask(t.id, { due: e.target.value + (t.due.length > 10 ? t.due.slice(10) : '') }); },
+            clearDue: function () { var o = Object.assign({}, s.dueOpen); o[t.id] = false; self.setState({ dueOpen: o }); self.patchTask(t.id, { due: '' }); },
+            showNotesBtn: !showNotes, showNotes: showNotes, notes: t.notes,
+            addNotes: function () { var o = Object.assign({}, s.notesOpen); o[t.id] = true; self.setState({ notesOpen: o }); },
+            onNotes: function (e) { self.patchTask(t.id, { notes: e.target.value }); },
+            scheduleOpen: s.scheduleOpen === t.id, toggleSchedule: function () { self.setState({ scheduleOpen: s.scheduleOpen === t.id ? null : t.id }); },
+            del: function () { var p = Object.assign({}, s.placed); delete p[t.id]; self.setState({ tasks: s.tasks.filter(function (x) { return x.id !== t.id; }), placed: p, deleted: s.deleted + 1, openId: null }); },
+            ice: function () { var p = Object.assign({}, s.placed); delete p[t.id]; self.setState({ tasks: s.tasks.filter(function (x) { return x.id !== t.id; }), placed: p, iceboxed: s.iceboxed + 1, openId: null }); }
+          };
+        })
+      };
+    }).filter(function (g) { return g.count > 0; });
+    var laneTabs = [['V', 'Vital'], ['O', 'Other']].map(function (l) {
+      var on = s.lane === l[0], mine = live.filter(function (t) { return inLane(t, l[0]); });
+      var over = mine.filter(function (t) { return dues[t.id] && dues[t.id].diff < 0; }).length;
+      var soon = mine.filter(function (t) { return dues[t.id] && dues[t.id].urgent; }).length;
+      var txt = over ? over + ' overdue' + (soon > over ? ', ' + (soon - over) + ' due' : '') : soon ? soon + ' due' : '';
+      return { label: l[1], go: function () { self.setState({ lane: l[0], openId: null }); }, bg: on ? '#EA6657' : 'transparent', fg: on ? '#fff' : '#1D212B', hasDue: !!txt, due: txt, dueFg: on ? '#fff' : (over ? '#B4443A' : '#A15C07') };
+    });
+    var tally = []; if (s.doneLog.length) tally.push(s.doneLog.length + ' completed'); if (s.iceboxed) tally.push(s.iceboxed + ' iceboxed'); if (s.deleted) tally.push(s.deleted + ' deleted');
+
+    var todayDay = this.buildDay(s.nowDate, false, byId);
+    var tasksToday = Object.keys(s.placed).filter(function (id) { return s.placed[id].date === s.nowDate && byId[id] && !s.doneIds[id]; }).map(function (id) { return { t: byId[id], p: s.placed[id] }; });
+    var timedToday = tasksToday.filter(function (x) { return !x.p.allDay; });
+    function inNow(x) { var a = x.p.start, b = x.p.start + x.p.dur; return cur ? (a < cur.e && b > cur.s) || (a <= s.nowH && b > s.nowH) : (a <= s.nowH && b > s.nowH); }
+    var nowList = timedToday.filter(inNow);
+    var earlierList = timedToday.filter(function (x) { return !inNow(x) && x.p.start + x.p.dur <= s.nowH; });
+    var laterRows = [];
+    timedToday.forEach(function (x) { if (!inNow(x) && x.p.start + x.p.dur > s.nowH) laterRows.push({ s: x.p.start, time: fmt(x.p.start), title: (x.t.routine ? '↻ ' : '') + x.t.title, fg: '#1D212B', weight: 500, isTask: true, done: function () { self.complete(x.t.id); } }); });
+    eventsFor(s.nowDate).forEach(function (ev) { if (ev.s !== null && ev.e > s.nowH && self.feedOn(ev.feed)) laterRows.push({ s: ev.s, time: fmt(ev.s), title: ev.title, fg: '#6b7280', weight: 400, isTask: false }); });
+    laterRows.sort(function (a, b) { return a.s - b.s; });
+    var focusNow = {
+      kind: 'NOW', text: cur ? cur.title + ' until ' + fmt(cur.e) : nowList.length ? 'Until ' + fmt(nowList[0].p.start + nowList[0].p.dur) : 'Open time',
+      next: nextZ ? 'next: ' + nextZ.title + ' at ' + fmt(nextZ.s) : '', empty: nowList.length === 0,
+      tasks: nowList.map(function (x) { return { title: (x.t.routine ? '↻ ' : '') + x.t.title, when: fmt(x.p.start) + '–' + fmt(x.p.start + x.p.dur), hasNotes: !!x.t.notes, notes: x.t.notes, done: function () { self.complete(x.t.id); }, notToday: function () { self.notToday(x.t); } }; })
+    };
+    var nudgeN = live.filter(function (t) { var d = dues[t.id]; return d && d.diff <= 0 && !(s.placed[t.id] && s.placed[t.id].date === s.nowDate); }).length;
+
+    var decided = 0;
+    function chip(on) { return { border: on ? '#EA6657' : '#E7E3DF', bg: on ? '#FDF1EF' : '#fff', fg: on ? '#B4443A' : '#4b5563' }; }
+    var sortRows = s.captures.map(function (c) {
+      var d = s.dec[c.id] || {}, act = d.action;
+      var dup = live.find(function (x) { return x.title.toLowerCase() === c.title.toLowerCase(); });
+      if (act || (d.vital !== undefined)) decided++;
+      return {
+        title: c.title, meta: c.day ? 'Captured ' + c.day : 'Captured before this week', flag: dup ? ' · Already in ' + invName(dup.inv) : '',
+        bg: act === 'delete' || act === 'icebox' ? '#F9F7F6' : '#fff', sortOpacity: act ? 0.35 : 1, inv: d.inv || '',
+        onInv: function (e) { self.setDec(c.id, { inv: e.target.value, action: null }); },
+        sizes: ['S', 'M', 'L'].map(function (v) { return Object.assign({ v: SIZE_LABEL[v], pick: function () { self.setDec(c.id, { size: v, action: null }); } }, chip(d.size === v && !act)); }),
+        lanes: [['Vital', true], ['Other', false]].map(function (l) { return Object.assign({ v: l[0], pick: function () { self.setDec(c.id, { vital: l[1], action: null }); } }, chip(d.vital === l[1] && !act)); }),
+        actions: [['Icebox', 'icebox'], ['Next week', 'next'], ['Delete', 'delete']].map(function (a) { var on = act === a[1]; return { v: a[0], pick: function () { self.setDec(c.id, { action: on ? null : a[1] }); }, border: on ? (a[1] === 'delete' ? '#DC2828' : '#1D212B') : '#E7E3DF', bg: on ? (a[1] === 'delete' ? '#FDF1EF' : '#F2F0ED') : '#fff', fg: on && a[1] === 'delete' ? '#DC2828' : '#1D212B' }; })
+      };
+    });
+
+    var feedRows = s.feeds.map(function (f, i) {
+      function upd(patch) { var fs = s.feeds.slice(); fs[i] = Object.assign({}, f, patch); self.setState({ feeds: fs }); }
+      return { name: f.name, dot: f.on ? '#EA6657' : '#d1d5db', nameFg: f.on ? '#1D212B' : '#9ca3af', share: f.shared ? 'shared' : 'share', shareFg: f.shared ? '#4285f4' : '#9ca3af', display: f.zones ? 'zones' : 'events', on: f.on ? 'on' : 'off',
+        toggleShare: function () { upd({ shared: !f.shared }); }, toggleDisplay: function () { upd({ zones: !f.zones }); }, toggleOn: function () { upd({ on: !f.on }); } };
+    });
+
+    return {
+      moments: moments, tryText: active ? active.tryText : 'You left the walkthrough script. Everything still works; pick a moment above to jump back.',
+      navTabs: navTabs, isPlan: s.view === 'plan', isToday: s.view === 'today', isInbox: s.view === 'inbox', isOther: s.view === 'other',
+      otherText: s.otherTab + ' is unchanged from the current app and not part of this prototype.',
+      goToday: function () { self.setState({ startDate: s.nowDate }); self.scrollToNow(); },
+      navBack: function () { self.setState({ startDate: addDays(s.startDate, -1) }); }, navFwd: function () { self.setState({ startDate: addDays(s.startDate, 1) }); },
+      refresh: function () { self.setState({ refreshing: true }); setTimeout(function () { self.setState({ refreshing: false }); }, 700); }, refreshIcon: s.refreshing ? '⏳' : '🔄',
+      dayCountStr: String(s.dayCount), onDayCount: function (e) { self.setState({ dayCount: parseInt(e.target.value, 10) }); },
+      openSettings: function () { self.setState({ settingsOpen: true }); }, closeSettings: function () { self.setState({ settingsOpen: false }); }, settingsOpen: s.settingsOpen,
+      wakeStr: String(s.wake), bedStr: String(s.bed),
+      onWake: function (e) { var v = parseInt(e.target.value, 10); if (v >= 0 && v < s.bed) self.setState({ wake: v }); },
+      onBed: function (e) { var v = parseInt(e.target.value, 10); if (v > s.wake && v <= 24) self.setState({ bed: v }); },
+      feedRows: feedRows,
+      nowBar: nowBar, calDays: calDays, hourLabels: hourLabels, calH: (s.bed - s.wake) * PX,
+      dragEnd: function () { self.drag = null; if (self.state.preview) self.setState({ preview: null }); },
+      captureText: s.captureText, onCaptureChange: function (e) { self.setState({ captureText: e.target.value, captureErr: false }); },
+      onCaptureKey: function (e) { if (e.key === 'Enter') self.capture(); },
+      captureNote: s.captureNote, captureNoteColor: s.captureErr ? '#DC2828' : '#6b7280',
+      inboxLink: s.captures.length + ' in Inbox', goInbox: function () { self.setState({ moment: null }); self.setView('inbox'); },
+      laneTabs: laneTabs, toggleSmall: function () { self.setState({ onlySmall: !s.onlySmall }); }, smallBoxBg: s.onlySmall ? '#EA6657' : '#fff',
+      groups: groups, laneEmpty: groups.length === 0, tallyNote: tally.join(' · '),
+      invOptions: INV.map(function (v) { return { v: v, label: v ? v : '+ Investment' }; }),
+      focusHeader: dateLabel(s.nowDate) + ' (Today)', focusDays: [todayDay], focusNow: focusNow,
+      hasEarlier: earlierList.length > 0, earlier: earlierList.map(function (x) { return { time: fmt(x.p.start), title: x.t.title, done: function () { self.complete(x.t.id); }, notToday: function () { self.notToday(x.t); } }; }),
+      later: laterRows, laterEmpty: laterRows.length === 0,
+      anyTime: tasksToday.filter(function (x) { return x.p.allDay; }).map(function (x) { return { title: x.t.title, done: function () { self.complete(x.t.id); } }; }),
+      hasAnyTime: tasksToday.some(function (x) { return x.p.allDay; }),
+      doneToday: s.doneLog.filter(function (d) { return d.date === s.nowDate; }), hasDoneToday: s.doneLog.some(function (d) { return d.date === s.nowDate; }),
+      hasNudge: nudgeN > 0, nudge: nudgeN + (nudgeN === 1 ? ' task is' : ' tasks are') + ' due or overdue and not on today’s plan.',
+      goPlan: function () { self.setState({ moment: null }); self.setView('plan'); },
+      sortRows: sortRows, noCaptures: s.captures.length === 0, hasResult: !!s.sortResult, sortResult: s.sortResult,
+      submitLabel: 'Submit ' + decided + (decided === 1 ? ' decision' : ' decisions'), submitSort: function () { self.submitSort(); },
+      undecidedNote: s.captures.length - decided > 0 ? (s.captures.length - decided) + ' undecided stay in the Inbox.' : '',
+      noteText: s.noteText, onNoteChange: function (e) { self.setState({ noteText: e.target.value }); },
+      onNoteKey: function (e) { if (e.key === 'Enter') self.addNote(); }, addNote: function () { self.addNote(); },
+      sendToInbox: function () { self.capture(self.state.noteText); },
+      journal: s.journal.filter(function (j) { return j.date === s.nowDate; }).map(function (j) {
+        var m = { done: ['\u2713 Completed: ', '#1E5631'], back: ['\u21a9 Back to the lists: ', '#6b7280'], inbox: ['\u2192 Inbox: ', '#6b7280'], note: ['', '#1D212B'] }[j.kind];
+        return { time: fmt(j.h), text: m[0] + j.text, fg: m[1] };
+      }),
+      noJournal: !s.journal.some(function (j) { return j.date === s.nowDate; }),
+      hasEventModal: !!s.eventModal, eventModal: s.eventModal || { title: '', when: '', feed: '' }, closeEvent: function () { self.setState({ eventModal: null }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
