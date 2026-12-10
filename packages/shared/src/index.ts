@@ -14,6 +14,7 @@ export {
   placementAfterRoutineEdit,
 } from './routine.js';
 export { ORDERED_CLASSIFICATIONS, sortTasksForList } from './taskSort.js';
+export { decodeTaskTriage, isTriaged, isUntriaged } from './taskTriage.js';
 export type { PlannedActivity, DayPlan, DayRetro, DayRevision, DailyPlanningRecord } from './dailyPlanning.js';
 export {
   assertDayKey,

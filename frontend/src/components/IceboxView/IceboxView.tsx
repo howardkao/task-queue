@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { isTriaged, isUntriaged } from '@task-queue/shared';
 import { useIceboxedTasks, useReactivateTask, useDeleteTask, useUpdateTask } from '../../hooks/useTasks';
 import { useInvestments } from '../../hooks/useInvestments';
 import { useAuth } from '../../hooks/useAuth';
@@ -24,10 +25,9 @@ export function IceboxView() {
   const reactivateTask = useReactivateTask();
   const deleteTask = useDeleteTask();
   const updateTask = useUpdateTask();
-  const vitalTasks = tasks.filter(t => t.vital === true && t.size != null);
-  const otherTasks = tasks.filter(t => t.vital === false && t.size != null);
-  const needImportanceTasks = tasks.filter(t => t.vital === null && t.size != null);
-  const unsizedTasks = tasks.filter(t => t.size == null);
+  const vitalTasks = tasks.filter(t => isTriaged(t) && t.vital === true);
+  const otherTasks = tasks.filter(t => isTriaged(t) && t.vital === false);
+  const needImportanceTasks = tasks.filter(isUntriaged);
 
   return (
     <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '800px', margin: '0 auto' }}>
@@ -105,25 +105,6 @@ export function IceboxView() {
           ))}
         </>
       )}
-
-      {unsizedTasks.length > 0 && (
-        <>
-          <h3 style={groupHeader}>Unsized</h3>
-          {unsizedTasks.map(t => (
-            <IceboxCard
-              key={t.id}
-              task={t}
-              onReactivate={reactivateTask}
-              onDelete={deleteTask}
-              familyVisibleParent={
-                t.investmentId ? investmentById.get(t.investmentId)?.familyVisible === true : false
-              }
-              viewerUid={user?.uid ?? ''}
-              viewerEmail={user?.email}
-            />
-          ))}
-        </>
-      )}
     </div>
   );
 }
@@ -179,6 +160,14 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
             <span style={iceboxImportanceDividerStyle} aria-hidden>|</span>
           </>
         )}
+        <button
+          type="button"
+          onClick={() => onReactivate.mutate({ id: task.id })}
+          style={actionBtn}
+          title={isUntriaged(task) ? 'Reactivate into the inbox' : 'Reactivate into the backlog'}
+        >
+          Reactivate
+        </button>
         {(['S', 'M', 'L'] as const).map((s) => (
           <button
             key={s}

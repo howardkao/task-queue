@@ -96,7 +96,7 @@ export interface Task {
 
   /** Strategic or critical — gets scheduled first. Null = not chosen yet (inbox triage). */
   vital: boolean | null;
-  /** Effort: S (~5 min), M (~1 hr), L (2-3 hr). Null = untriaged. */
+  /** Legacy effort estimate: S (~5 min), M (~1 hr), L (2-3 hr). */
   size: TaskSize | null;
   /** Investment this task belongs to (replaces projectId). */
   investmentId: string | null;

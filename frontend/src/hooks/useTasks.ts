@@ -13,7 +13,7 @@ import {
   rollRoutinesForward,
   type TaskReorderContext,
 } from '../api/tasks';
-import { localDayKey } from '@task-queue/shared';
+import { isTriaged, isUntriaged, localDayKey } from '@task-queue/shared';
 import { useInvestments } from './useInvestments';
 import { useAuth } from './useAuth';
 import type { Classification, Task, TaskSize, RecurrenceRule, PlannerScope } from '../types';
@@ -53,7 +53,7 @@ export function useInboxTasks() {
   return useQuery({
     queryKey: ACTIVE_TASKS_QUERY_KEY,
     queryFn: () => listTasks({ status: 'active' }),
-    select: (tasks) => tasks.filter(t => t.classification === 'unclassified'),
+    select: (tasks) => tasks.filter(isUntriaged),
   });
 }
 
@@ -63,7 +63,7 @@ export function useVitalTasks() {
   return useQuery({
     queryKey: ACTIVE_TASKS_QUERY_KEY,
     queryFn: () => listTasks({ status: 'active' }),
-    select: (tasks) => tasks.filter(t => t.vital === true && t.size != null),
+    select: (tasks) => tasks.filter(t => isTriaged(t) && t.vital === true),
   });
 }
 
@@ -71,16 +71,16 @@ export function useOtherTasks() {
   return useQuery({
     queryKey: ACTIVE_TASKS_QUERY_KEY,
     queryFn: () => listTasks({ status: 'active' }),
-    select: (tasks) => tasks.filter(t => t.vital === false && t.size != null),
+    select: (tasks) => tasks.filter(t => isTriaged(t) && t.vital === false),
   });
 }
 
-/** Untriaged tasks: missing size or importance (inbox). */
+/** Untriaged tasks (inbox): no Vital/Other decision yet. */
 export function useInboxTasksV2() {
   return useQuery({
     queryKey: ACTIVE_TASKS_QUERY_KEY,
     queryFn: () => listTasks({ status: 'active' }),
-    select: (tasks) => tasks.filter(t => t.size == null || t.vital === null),
+    select: (tasks) => tasks.filter(isUntriaged),
   });
 }
 

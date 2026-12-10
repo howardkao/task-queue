@@ -34,6 +34,7 @@ interface DueSoonSidebarProps {
   investments: Investment[];
   expandedTaskId: string | null;
   onExpandedTaskIdChange: (taskId: string | null) => void;
+  canDragTask: (task: Task) => boolean;
   onCalendarDragFromSidebarStart?: (task: Task) => void;
   onCalendarDragFromSidebarEnd?: () => void;
 }
@@ -44,6 +45,7 @@ export function DueSoonSidebar({
   investments,
   expandedTaskId,
   onExpandedTaskIdChange,
+  canDragTask,
   onCalendarDragFromSidebarStart,
   onCalendarDragFromSidebarEnd,
 }: DueSoonSidebarProps) {
@@ -58,7 +60,7 @@ export function DueSoonSidebar({
   const placedIds = Object.keys(placedTasks);
 
   const handleDragStart = (e: React.DragEvent, task: Task) => {
-    if (task.size != null) {
+    if (canDragTask(task)) {
       e.dataTransfer.setData('task-id', task.id);
       e.dataTransfer.effectAllowed = 'move';
       onCalendarDragFromSidebarStart?.(task);
@@ -100,7 +102,7 @@ export function DueSoonSidebar({
           prevCompletedLabel: prevStr,
         });
 
-        const calendarDraggable = task.size != null;
+        const calendarDraggable = canDragTask(task);
 
         return (
           <div key={task.id}>

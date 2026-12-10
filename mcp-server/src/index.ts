@@ -3,7 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { assertDayKey, normalizeUsualTime, type UsualTime } from '@task-queue/shared';
+import { assertDayKey, isTriaged, isUntriaged, normalizeUsualTime, type UsualTime } from '@task-queue/shared';
 import {
   type Task,
   listTasks,
@@ -79,6 +79,7 @@ server.tool(
         'Start with a genuine, open question about what has been happening and what matters now. Do not open by reciting Task Queue data.',
         'Let the user identify current priorities, commitments, and concerns in their own words. Ask focused follow-ups; do not demand a reconstruction of every missed day.',
         'Treat old tasks as an archive, not a to-do list. Inspect a specific old item only if the user brings it up or asks. Do not promote, complete, icebox, or reschedule old tasks without explicit approval.',
+        'For a specific task the user approves for triage, set Vital or Other. A legacy size is optional.',
         'Do not require whole-backlog grooming before a useful plan. Distinguish what the user confirms is current from what remains unverified.',
         'After understanding the present, use tomorrow’s calendar tentatively and help the user choose a first-pass plan. The user controls activities and placement.',
         'Do not write catch-up retros. Offer a concise shareable record of the current state only if useful; otherwise save just the approved plan. All saved revisions are household-visible.',
@@ -202,12 +203,12 @@ function parseUsualTime(value: z.infer<typeof usualTimeSchema>): UsualTime | nul
 
 server.tool(
   'add_task',
-  'Create a new task. Lands in inbox when size or vital is omitted (untriaged). Size: S (~5 min), M (~1 hr), L (2-3 hr). Tasks in family investments are shared by default; set excludeFromFamily to make them private.',
+  'Create a new task. Omit vital to capture in the inbox, or set it to put the task in Vital or Other. Tasks in family investments are shared by default; set excludeFromFamily to make them private.',
   {
     title: z.string().describe('Task title'),
     notes: z.string().optional().describe('Optional notes or context'),
     vital: z.boolean().optional().describe('True = vital, false = other backlog; omit until user chooses (inbox).'),
-    size: z.enum(['S', 'M', 'L']).optional().describe('Task size: S (~5 min), M (~1 hr), L (2-3 hr). Omit for inbox.'),
+    size: z.enum(['S', 'M', 'L']).optional().describe('Legacy size estimate: S (~5 min), M (~1 hr), L (2-3 hr).'),
     investmentId: z.string().optional().describe('Investment ID to assign this task to'),
     initiativeId: z.string().optional().describe('Initiative ID within the investment'),
     deadline: z.string().optional().describe('Deadline as ISO date string (e.g. "2026-04-01")'),
@@ -219,18 +220,18 @@ server.tool(
     const usualTime = parseUsualTime(usual_time);
     const task = await createTask({ title, notes, vital, size, investmentId, initiativeId, deadline, recurrence, usualTime, excludeFromFamily });
     return {
-      content: [{ type: 'text', text: formatTaskJson(task) }],
+      content: [{ type: 'text', text: formatTaskJson({ ...task, triage: taskTriageLabel(task) }) }],
     };
   }
 );
 
 server.tool(
   'list_inbox',
-  'List all active tasks still in inbox (missing size and/or vital).',
+  'List all active tasks still in the inbox awaiting a Vital or Other decision.',
   {},
   async () => {
     const tasks = await listTasks({ status: 'active' });
-    const inbox = tasks.filter(t => t.size == null || t.vital == null);
+    const inbox = tasks.filter(isUntriaged);
     return {
       content: [{
         type: 'text',
@@ -244,11 +245,11 @@ server.tool(
 
 server.tool(
   'triage_task',
-  'Triage an inbox task: set size, vital flag, and optionally assign to an investment/initiative. Partial updates are allowed (e.g. only size or only vital) while the task stays in inbox until both are set.',
+  'Triage an inbox task by setting vital to true (Vital) or false (Other). Optional fields can be updated on their own while the task awaits a Vital or Other decision.',
   {
     taskId: z.string().describe('ID of the task to triage'),
-    size: z.enum(['S', 'M', 'L']).optional().describe('Task size: S (~5 min), M (~1 hr), L (2-3 hr)'),
-    vital: z.boolean().optional().describe('True if strategic/critical; false for normal backlog.'),
+    size: z.enum(['S', 'M', 'L']).optional().describe('Legacy size estimate: S (~5 min), M (~1 hr), L (2-3 hr).'),
+    vital: z.boolean().optional().describe('True = Vital, false = Other. Omit to keep the current triage decision.'),
     investmentId: z.string().optional().describe('Investment ID to assign to'),
     initiativeId: z.string().optional().describe('Initiative ID within the investment'),
     deadline: z.string().optional().describe('Deadline as ISO date string'),
@@ -261,8 +262,9 @@ server.tool(
       initiativeId: initiativeId ?? undefined,
       deadline: deadline ?? undefined,
     });
+    const action = isUntriaged(task) ? 'Updated' : 'Triaged';
     return {
-      content: [{ type: 'text', text: `Triaged "${task.title}" — size: ${task.size}, vital: ${task.vital}${task.investmentId ? ' [investment-linked]' : ''}${usualTimeLabel(task)}.` }],
+      content: [{ type: 'text', text: `${action} "${task.title}" — ${taskTriageLabel(task)}${task.investmentId ? ' [investment-linked]' : ''}${usualTimeLabel(task)}.` }],
     };
   }
 );
@@ -418,7 +420,7 @@ server.tool(
   'List all active vital tasks (strategic or critical), grouped by investment.',
   {},
   async () => {
-    const tasks = await listTasks({ status: 'active', vital: true });
+    const tasks = (await listTasks({ status: 'active' })).filter(t => isTriaged(t) && t.vital === true);
     if (tasks.length === 0) {
       return { content: [{ type: 'text', text: 'No active vital tasks.' }] };
     }
@@ -460,16 +462,14 @@ server.tool(
 
 server.tool(
   'list_other',
-  'List all active non-vital tasks (with size set), grouped by investment. Optionally filter by size or show stale tasks.',
+  'List active Other tasks, grouped by investment. Optionally filter by legacy size or show stale tasks.',
   {
     size: z.enum(['S', 'M', 'L']).optional().describe('Filter by size'),
     staleDays: z.number().optional().describe('Only show tasks older than this many days'),
     limit: z.number().optional().describe('Max number of tasks to return'),
   },
   async ({ size, staleDays, limit }) => {
-    let tasks = await listTasks({ status: 'active', vital: false });
-    // Exclude inbox (unsized)
-    tasks = tasks.filter(t => t.size != null);
+    let tasks = (await listTasks({ status: 'active' })).filter(t => isTriaged(t) && t.vital === false);
 
     if (size) {
       tasks = tasks.filter(t => t.size === size);
@@ -553,9 +553,9 @@ server.tool(
     const activeTasks = await listTasks({ investmentId, status: 'active' });
     const completedTasks = await listTasks({ investmentId, status: 'completed' });
 
-    const vital = activeTasks.filter(t => t.vital === true);
-    const other = activeTasks.filter(t => t.vital === false && t.size != null);
-    const inbox = activeTasks.filter(t => t.size == null || t.vital == null);
+    const vital = activeTasks.filter(t => isTriaged(t) && t.vital === true);
+    const other = activeTasks.filter(t => isTriaged(t) && t.vital === false);
+    const inbox = activeTasks.filter(isUntriaged);
 
     let text = `# ${investment.name}\n`;
     text += `Status: ${investment.status} | Rank: ${investment.rank}\n`;
@@ -737,9 +737,9 @@ server.tool(
 
     const investmentById = new Map(investments.map(inv => [inv.id, inv]));
 
-    const inbox = allActive.filter(t => t.size == null || t.vital == null);
-    const vital = allActive.filter(t => t.vital === true && t.size != null);
-    const other = allActive.filter(t => t.vital === false && t.size != null);
+    const inbox = allActive.filter(isUntriaged);
+    const vital = allActive.filter(t => isTriaged(t) && t.vital === true);
+    const other = allActive.filter(t => isTriaged(t) && t.vital === false);
 
     let text = '# Today\n\n';
 
@@ -798,14 +798,14 @@ server.tool(
 
     text += `\n## Current State\n\n`;
 
-    const vital = activeTasks.filter(t => t.vital === true);
-    const otherSized = activeTasks.filter(t => t.vital === false && t.size != null);
-    const untriaged = activeTasks.filter(t => t.size == null || t.vital == null);
+    const vital = activeTasks.filter(t => isTriaged(t) && t.vital === true);
+    const other = activeTasks.filter(t => isTriaged(t) && t.vital === false);
+    const untriaged = activeTasks.filter(isUntriaged);
 
     text += `Active vital (${vital.length}):\n`;
-    vital.forEach(t => { text += `  • "${t.title}" [${t.size}]${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
-    text += `\nActive other (${otherSized.length}):\n`;
-    otherSized.forEach(t => { text += `  • "${t.title}" [${t.size}]${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    vital.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
+    text += `\nActive other (${other.length}):\n`;
+    other.forEach(t => { text += `  • "${t.title}"${t.size ? ` [${t.size}]` : ''}${usualTimeLabel(t)}${t.initiativeId ? ` [initiative: ${t.initiativeId}]` : ''} [id: ${t.id}]\n`; });
     if (untriaged.length > 0) {
       text += `\nUntriaged (${untriaged.length}):\n`;
       untriaged.forEach(t => { text += `  • "${t.title}"${usualTimeLabel(t)} [id: ${t.id}]\n`; });
@@ -820,7 +820,7 @@ server.tool(
       iceboxedTasks.forEach(t => { text += `  ❄ "${t.title}"${usualTimeLabel(t)}\n`; });
     }
 
-    text += `\n---\n\nBased on the investment document, initiatives, and task history above, suggest next tasks with sizes (S/M/L) and whether each is vital. If the work is substantial enough for a new initiative, suggest that too. Present for the user to approve, then use add_task (or create_initiative + add_task) to create the approved ones.`;
+    text += `\n---\n\nBased on the investment document, initiatives, and task history above, suggest next tasks and whether each is Vital or Other. Include a legacy size estimate (S/M/L) if useful. If the work is substantial enough for a new initiative, suggest that too. Present for the user to approve, then use add_task (or create_initiative + add_task) to create the approved ones.`;
 
     return { content: [{ type: 'text', text }] };
   }
@@ -838,7 +838,12 @@ function formatUsualTime(usualTime: UsualTime) {
   };
 }
 
-function formatTaskJson(task: Task): string {
+function taskTriageLabel(task: Task): string {
+  if (isUntriaged(task)) return 'Inbox (awaiting triage)';
+  return task.vital ? 'Vital' : 'Other';
+}
+
+function formatTaskJson(task: Task & { triage?: string }): string {
   return JSON.stringify({
     ...task,
     usualTime: task.usualTime ? formatUsualTime(task.usualTime) : null,

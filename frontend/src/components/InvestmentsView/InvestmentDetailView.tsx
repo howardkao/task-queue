@@ -12,6 +12,7 @@ import {
   mergeTasksPreservingOrder,
   sortTasksForScope,
 } from '../../lib/taskOrdering';
+import { isTriaged, isUntriaged } from '@task-queue/shared';
 import type { Task, TaskSize } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
 import { formatTaskSizeForUi, sizeBadgeStyle } from '../shared/collapsedTaskMeta';
@@ -133,19 +134,15 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
   }, [newInitName, investmentId, createInitiative]);
 
   const importanceUnsetTasks = useMemo(
-    () => displayTasks.filter((task) => task.vital === null && task.size != null),
+    () => displayTasks.filter(isUntriaged),
     [displayTasks],
   );
   const vitalTasks = useMemo(
-    () => displayTasks.filter((task) => task.vital === true && task.size != null),
+    () => displayTasks.filter((task) => isTriaged(task) && task.vital === true),
     [displayTasks],
   );
   const otherTasks = useMemo(
-    () => displayTasks.filter((task) => task.vital === false && task.size != null),
-    [displayTasks],
-  );
-  const needsSizeTasks = useMemo(
-    () => displayTasks.filter((task) => task.size == null && task.vital != null),
+    () => displayTasks.filter((task) => isTriaged(task) && task.vital === false),
     [displayTasks],
   );
 
@@ -342,30 +339,6 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
               <option value="L">{formatTaskSizeForUi('L')}</option>
             </select>
           </div>
-
-          {needsSizeTasks.length > 0 && (
-            <div style={{ marginBottom: '16px' }}>
-              <h4 style={railSectionHeader}>Set size ({needsSizeTasks.length})</h4>
-              {needsSizeTasks.map((task) => (
-                <div key={task.id} style={{ ...taskRowStyle, marginBottom: '6px', padding: '10px 12px', fontSize: '13px' }}>
-                  <div style={{ marginBottom: '8px', fontWeight: 500 }}>{task.title}</div>
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    {(['S', 'M', 'L'] as const).map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => updateTask.mutate({ id: task.id, data: { size: s } })}
-                        style={btnSmStyle}
-                        title={`Size: ${formatTaskSizeForUi(s)}`}
-                      >
-                        {formatTaskSizeForUi(s)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
 
           {importanceUnsetTasks.length > 0 && (
             <div style={{ marginBottom: '16px' }}>

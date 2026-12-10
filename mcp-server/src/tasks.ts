@@ -2,6 +2,7 @@ import {
   calculateNextOccurrence,
   dayKeyToDeadline,
   deadlineDayKey,
+  decodeTaskTriage,
   isRoutineRule,
   localDayKey,
   nextOccurrenceDayKey,
@@ -136,18 +137,7 @@ function toTask(id: string, data: any): Task {
       : {};
   // v2 fields — derive from old fields if not yet migrated
   const classification = data.classification || 'unclassified';
-  const CLASSIFICATION_TO_SIZE: Record<string, TaskSize | null> = {
-    boulder: 'L', rock: 'M', pebble: 'S', unclassified: null,
-  };
-  const size: TaskSize | null = data.size !== undefined ? data.size : (CLASSIFICATION_TO_SIZE[classification] ?? null);
-  const vital: boolean | null = (() => {
-    if (data.vital === true || data.priority === 'high') return true;
-    if (data.vital === false) return false;
-    if (data.vital === null) return null;
-    if (data.size !== undefined) return null;
-    if (size != null) return false;
-    return null;
-  })();
+  const { size, vital } = decodeTaskTriage(data);
   const investmentId: string | null = data.investmentId !== undefined ? (data.investmentId || null) : (data.projectId || null);
   const initiativeId: string | null = data.initiativeId || null;
 

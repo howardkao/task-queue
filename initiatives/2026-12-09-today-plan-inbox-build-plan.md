@@ -12,7 +12,7 @@ Captures pile up in the Me view's right rail and pull Howard into sorting them o
 
 Top tabs become: **Today**, **Plan**, **Inbox** (badge with count), then the existing **Family**, **Investments**, and the existing Planning tab renamed **Retros** (its "Open current planner" goes to Plan). Keyboard shortcuts 1 to 6 in that order. Plan stays the default tab until the last slice switches the default to Today.
 
-**Family is unchanged in this initiative.** It keeps its own inbox cards, triage, and shared/private reorder.
+**Family keeps its own inbox cards, triage, and shared/private reorder.** It follows the same triage rule as everything else (untriaged = no Vital/Other), and loses its size controls with the rest of the app in S3.
 
 ### 1. Plan = the current Me view, with exactly these changes
 
