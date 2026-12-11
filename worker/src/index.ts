@@ -1,3 +1,5 @@
+import { verifyFirebaseIdToken, type FirebaseIdTokenClaims } from '../../packages/shared/src/firebaseIdToken';
+
 /**
  * Cloudflare Worker: thin iCal proxy for Task Queue (fetch + conditional revalidation).
  */
@@ -50,56 +52,13 @@ interface SyncFeedResult {
   message?: string;
 }
 
-interface FirebaseTokenHeader { alg?: string; kid?: string; typ?: string; }
-interface FirebaseTokenPayload {
-  aud?: string; iss?: string; sub?: string; exp?: number; iat?: number; auth_time?: number;
-  user_id?: string; email?: string;
-}
-interface JsonWebKeySet { keys: Array<JsonWebKey & { kid?: string }>; }
-interface CachedSigningKeys { expiresAt: number; keys: Map<string, CryptoKey>; }
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
 
-const FIREBASE_JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-let cachedSigningKeys: CachedSigningKeys | null = null;
-
-function base64UrlToUint8Array(input: string): Uint8Array {
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-function decodeBase64UrlJson<T>(input: string): T {
-  return JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(input))) as T;
-}
-
-async function getSigningKeys(): Promise<Map<string, CryptoKey>> {
-  if (cachedSigningKeys && Date.now() < cachedSigningKeys.expiresAt) return cachedSigningKeys.keys;
-  const res = await fetch(FIREBASE_JWKS_URL, { headers: { 'User-Agent': 'TaskQueue-Calendar/1.0' } });
-  if (!res.ok) throw new Error(`JWKS fetch failed (${res.status})`);
-  const jwks = await res.json<JsonWebKeySet>();
-  const keys = new Map<string, CryptoKey>();
-  for (const jwk of jwks.keys) if (jwk.kid) keys.set(jwk.kid, await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
-  cachedSigningKeys = { expiresAt: Date.now() + 3600000, keys };
-  return keys;
-}
-
-async function authenticateRequest(request: Request, env: Env): Promise<FirebaseTokenPayload> {
+async function authenticateRequest(request: Request, env: Env): Promise<FirebaseIdTokenClaims> {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) throw new Error('Missing token');
-  const token = authHeader.slice(7).trim();
-  const [hEnc, pEnc, sEnc] = token.split('.');
-  const h = decodeBase64UrlJson<FirebaseTokenHeader>(hEnc);
-  const p = decodeBase64UrlJson<FirebaseTokenPayload>(pEnc);
-  const keys = await getSigningKeys();
-  const key = keys.get(h.kid || '');
-  if (!key) throw new Error('Unknown key');
-  const verified = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, base64UrlToUint8Array(sEnc), new TextEncoder().encode(`${hEnc}.${pEnc}`));
-  if (!verified) throw new Error('Invalid signature');
-  return p;
+  return verifyFirebaseIdToken(authHeader.slice(7).trim(), { projectId: env.FIREBASE_PROJECT_ID });
 }
 
 // ── Response helpers ─────────────────────────────────────────────────────────
@@ -265,7 +224,7 @@ export default {
       const base = '/' + parts.join('/');
 
       if (url.pathname.startsWith('/calendar/')) {
-        let payload: FirebaseTokenPayload;
+        let payload: FirebaseIdTokenClaims;
         try { payload = await authenticateRequest(request, env); } catch (e: any) { return jsonResponse({ error: 'Unauthorized', message: e.message }, env, 401, request); }
 
         const callerId = payload.sub!;

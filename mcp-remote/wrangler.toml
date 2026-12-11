@@ -1,0 +1,17 @@
+name = "task-queue-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+tsconfig = "tsconfig.json"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "80ec83f4e3c0498da583ab1faf6e4b70"
+
+[vars]
+PUBLIC_ORIGIN = "https://task-queue-mcp.howard-c-kao.workers.dev"
+OWNER_UID = "D3bEPRLmFfbzWZqfHs4a3fYYoZI2"
+TIME_ZONE = "America/Los_Angeles"
+FIREBASE_PROJECT_ID = "hkao-task-queue"
+FIREBASE_AUTH_DOMAIN = "hkao-task-queue.firebaseapp.com"
+FIREBASE_WEB_API_KEY = "AIzaSyCoa_egsHu5pVdB_Am1CE-CzQQMuqNQH_w"

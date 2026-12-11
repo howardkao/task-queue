@@ -1,0 +1,31 @@
+{
+  "name": "@task-queue/mcp-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@task-queue/shared": "file:../shared",
+    "zod": "4.3.6"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "~1.28.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "~1.28.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

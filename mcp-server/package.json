@@ -5,14 +5,16 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "build": "npm run build --prefix ../packages/shared && tsc && tsc -p tsconfig.scripts.json",
+    "build": "npm run build --prefix ../packages/shared && npm run build --prefix ../packages/mcp-core && tsc && tsc -p tsconfig.scripts.json",
     "start": "node dist/index.js",
-    "dev": "tsc && node dist/index.js"
+    "dev": "npm run build && node dist/index.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@modelcontextprotocol/sdk": "~1.28.0",
+    "@task-queue/mcp-core": "file:../packages/mcp-core",
     "@task-queue/shared": "file:../packages/shared",
-    "firebase-admin": "^13.7.0"
+    "firebase-admin": "^13.7.0",
+    "zod": "4.3.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

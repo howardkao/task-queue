@@ -50,6 +50,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: mcp-server/package-lock.json
+          cache-dependency-path: |
+            packages/shared/package-lock.json
+            packages/mcp-core/package-lock.json
+            mcp-server/package-lock.json
+      - run: npm ci --prefix ../packages/shared
+      - run: npm ci --prefix ../packages/mcp-core
       - run: npm ci
       - run: npm run build
+      - run: npm test --prefix ../packages/mcp-core

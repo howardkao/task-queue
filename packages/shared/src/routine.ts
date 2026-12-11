@@ -45,7 +45,10 @@ export function isRoutineRule(rule: RecurrenceRule | null | undefined): rule is 
  * The calendar day a deadline falls on. Date-only deadlines are stored as UTC midnight,
  * so those read as their UTC date; deadlines with a time read as their local date.
  */
-export function deadlineDayKey(deadline: string | null | undefined): string | null {
+export function deadlineDayKey(
+  deadline: string | null | undefined,
+  dayKeyForInstant: (instant: Date) => string = localDayKey,
+): string | null {
   if (!deadline) return null;
   const s = deadline.trim();
   if (DAY_KEY.test(s)) return s;
@@ -53,7 +56,7 @@ export function deadlineDayKey(deadline: string | null | undefined): string | nu
   if (utc) return utc[1];
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return null;
-  return localDayKey(d);
+  return dayKeyForInstant(d);
 }
 
 /** How a routine occurrence's date is stored as a deadline (date-only, UTC midnight). */
