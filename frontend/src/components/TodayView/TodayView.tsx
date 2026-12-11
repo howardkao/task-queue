@@ -107,9 +107,9 @@ export interface TodayViewProps {
 
 const TASK_LIST_PANE_MIN_WIDTH_PX = 560;
 const TASK_LIST_PANE_MAX_WIDTH_PX = 960;
-/** The task list takes about a third of a wide window, so its two columns of cards stay readable. */
+/** The task list takes about 40% of a wide window, so its two columns of cards stay readable. */
 function taskListPaneWidth(viewportWidth: number): number {
-  return Math.round(Math.min(TASK_LIST_PANE_MAX_WIDTH_PX, Math.max(TASK_LIST_PANE_MIN_WIDTH_PX, viewportWidth * 0.36)));
+  return Math.round(Math.min(TASK_LIST_PANE_MAX_WIDTH_PX, Math.max(TASK_LIST_PANE_MIN_WIDTH_PX, viewportWidth * 0.4)));
 }
 const MIN_DAY_COLUMN_WIDTH_PX = 140;
 

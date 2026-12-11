@@ -238,7 +238,7 @@ export function TaskSidebar({
   }
 
   return (
-    <div style={{ columns: singleColumn ? 1 : '2 240px', columnGap: '12px' }}>
+    <div style={{ columns: singleColumn ? 1 : '2 320px', columnGap: '12px' }}>
       {groups.map((group) => (
         <div key={group.key} style={groupBox}>
           <button
