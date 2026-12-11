@@ -105,7 +105,12 @@ export interface TodayViewProps {
   onOpenInbox?: () => void;
 }
 
-const TASK_LIST_PANE_WIDTH_PX = 560;
+const TASK_LIST_PANE_MIN_WIDTH_PX = 560;
+const TASK_LIST_PANE_MAX_WIDTH_PX = 960;
+/** The task list takes about a third of a wide window, so its two columns of cards stay readable. */
+function taskListPaneWidth(viewportWidth: number): number {
+  return Math.round(Math.min(TASK_LIST_PANE_MAX_WIDTH_PX, Math.max(TASK_LIST_PANE_MIN_WIDTH_PX, viewportWidth * 0.36)));
+}
 const MIN_DAY_COLUMN_WIDTH_PX = 140;
 
 export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: TodayViewProps) {
@@ -197,7 +202,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     writePlannerStorage(plannerScope, 'dayCount', dayCount.toString());
   }, [plannerScope, dayCount]);
   // Five columns need room next to the task list; fall back to two days in a narrow window.
-  const calendarPaneWidth = viewportWidth - TASK_LIST_PANE_WIDTH_PX;
+  const listPaneWidth = taskListPaneWidth(viewportWidth);
+  const calendarPaneWidth = viewportWidth - listPaneWidth;
   const visibleDayCount = isMobile
     ? 1
     : dayCount === 5 && calendarPaneWidth < 5 * MIN_DAY_COLUMN_WIDTH_PX
@@ -1100,7 +1106,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           <div
             ref={listPaneScrollRef}
             style={{
-              width: `${TASK_LIST_PANE_WIDTH_PX}px`,
+              width: `${listPaneWidth}px`,
               flexShrink: 0,
               minHeight: 0,
               padding: '12px 16px',
