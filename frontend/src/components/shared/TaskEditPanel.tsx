@@ -750,6 +750,17 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
       <TaskScheduleSection key={task.id} task={task} onSave={saveSchedule} />
 
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0 pt-2 border-t border-border">
+        {/* Complete sits with the other task actions on the left, away from the bottom-right corner where people reach to close. */}
+        {onComplete && (
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="mr-1 inline-flex h-10 items-center gap-1 rounded-md border border-primary/40 px-2 text-[12px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+          >
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            Complete
+          </button>
+        )}
         {!confirmingDelete ? (
           <button
             type="button"
@@ -805,20 +816,10 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
               flushAutosave();
               onClose();
             }}
-            className="h-10 px-1 rounded-md text-[12px] font-medium text-foreground hover:bg-secondary"
+            className="h-10 px-3 rounded-md border border-border text-[12px] font-medium text-foreground hover:bg-secondary"
           >
             Close
           </button>
-          {onComplete && (
-            <button
-              type="button"
-              onClick={handleComplete}
-              className="inline-flex h-10 items-center gap-1 rounded-md bg-primary px-2 text-[12px] font-semibold text-primary-foreground disabled:opacity-50"
-            >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              Complete
-            </button>
-          )}
         </div>
         <div className="basis-full text-[11px] text-muted-foreground" aria-live="polite">
           {(completing || saveState === 'saving') && (
