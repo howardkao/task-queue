@@ -1,7 +1,8 @@
-import { useState, useEffect, lazy, Suspense, useCallback } from 'react';
+import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react';
 import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from '@tanstack/react-query';
 import { TabBar } from './components/shared/TabBar';
 import type { TabId } from './components/shared/TabBar';
+import { AddTaskPopover } from './components/shared/AddTaskPopover';
 import { SideDrawer } from './components/shared/SideDrawer';
 import { useIceboxedTasks, useMeInbox } from './hooks/useTasks';
 import { useAuth } from './hooks/useAuth';
@@ -70,6 +71,8 @@ function AppContent() {
   const [openInvestmentId, setOpenInvestmentId] = useState<string | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const addTaskButton = useRef<HTMLButtonElement>(null);
   const isMobile = useIsMobile();
 
   const handleTabChange = useCallback((tab: TabId) => {
@@ -83,20 +86,32 @@ function AppContent() {
 
   const handleSignOut = () => {
     setShowMenu(false);
+    setAddTaskOpen(false);
     signOut();
   };
 
-  // Keyboard shortcuts follow the tab order.
+  const closeAddTask = useCallback((restoreFocus: boolean) => {
+    setAddTaskOpen(false);
+    if (restoreFocus) addTaskButton.current?.focus();
+  }, []);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
+      const target = e.target;
+      if (target instanceof Element && target.closest('input, textarea, select')) return;
+      if (e.key === 'n') {
+        if (!user || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (target instanceof HTMLElement && target.isContentEditable) return;
+        e.preventDefault();
+        setAddTaskOpen(true);
+        return;
+      }
       const tab = primaryTabs.find((_, index) => e.key === String(index + 1));
       if (tab) handleTabChange(tab.id);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleTabChange]);
+  }, [handleTabChange, user]);
 
   // Auth loading spinner
   if (authLoading && !user) {
@@ -133,6 +148,7 @@ function AppContent() {
       overflow: 'hidden',
     }}>
       <div style={{
+        position: 'relative',
         display: 'flex',
         alignItems: 'center',
         borderBottom: '1px solid #E7E3DF',
@@ -149,6 +165,25 @@ function AppContent() {
           display: 'flex', alignItems: 'center', gap: '8px',
           padding: isMobile ? '6px 8px 6px 0' : '12px 16px', flexShrink: 0,
         }}>
+          <div style={{ position: isMobile ? undefined : 'relative' }}>
+            <button
+              ref={addTaskButton}
+              type="button"
+              onClick={() => setAddTaskOpen(open => !open)}
+              aria-haspopup="dialog"
+              aria-expanded={addTaskOpen}
+              aria-controls={addTaskOpen ? 'header-add-task' : undefined}
+              aria-keyshortcuts="N"
+              style={addTaskBtn}
+            >
+              <span aria-hidden="true" style={{ fontSize: '16px', lineHeight: 1 }}>+</span>
+              Add task
+              {!isMobile && <kbd aria-hidden="true" style={addTaskShortcut}>N</kbd>}
+            </button>
+            {addTaskOpen && (
+              <AddTaskPopover isMobile={isMobile} triggerRef={addTaskButton} onClose={closeAddTask} />
+            )}
+          </div>
           <button
             onClick={() => setShowMenu(true)}
             style={menuBtn}
@@ -317,6 +352,28 @@ const menuBtn: React.CSSProperties = {
   minHeight: '40px',
   fontSize: '18px',
   color: '#1D212B',
+};
+
+const addTaskBtn: React.CSSProperties = {
+  ...headerBtn,
+  display: 'flex',
+  alignItems: 'center',
+  gap: '6px',
+  minHeight: '40px',
+  border: 'none',
+  borderRadius: '999px',
+  background: '#EA6657',
+  color: '#fff',
+  fontSize: '13px',
+  whiteSpace: 'nowrap',
+};
+
+const addTaskShortcut: React.CSSProperties = {
+  padding: '0 5px',
+  borderRadius: '4px',
+  background: 'rgba(255,255,255,0.25)',
+  fontFamily: 'inherit',
+  fontSize: '11px',
 };
 
 const drawerActionBtn: React.CSSProperties = {

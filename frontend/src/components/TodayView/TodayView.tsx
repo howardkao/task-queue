@@ -5,7 +5,6 @@ import {
   useVitalTasks,
   useOtherTasks,
   useInboxTasksV2,
-  useCreateTask,
   useTriageTask,
   useUpdateTask,
   useCompleteTask,
@@ -20,7 +19,6 @@ import { useInvestments } from '../../hooks/useInvestments';
 import { useAuth } from '../../hooks/useAuth';
 import { readPlannerStorage, writePlannerStorage } from '../../plannerStorage';
 import { useIsMobile, useViewportWidth } from '../../hooks/useViewport';
-import { useToast } from '../shared/Toast';
 import { TaskSheet } from '../shared/TaskSheet';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
 import type { PlacedTaskDragPreview } from './dayCalendarTypes';
@@ -116,7 +114,6 @@ const MIN_DAY_COLUMN_WIDTH_PX = 140;
 export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: TodayViewProps) {
   const isMobile = useIsMobile();
   const viewportWidth = useViewportWidth();
-  const { showToast } = useToast();
   // Finger-sized controls on phones; desktop keeps its compact sizes.
   const touchTarget: React.CSSProperties = isMobile ? { minHeight: '40px', minWidth: '40px' } : {};
   const touchChip: React.CSSProperties = isMobile ? { minHeight: '36px', padding: '6px 12px' } : {};
@@ -125,7 +122,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const { data: vitalTasks = [] } = useVitalTasks();
   const { data: otherTasks = [] } = useOtherTasks();
   const { data: inboxTasks = [] } = useInboxTasksV2();
-  const createTask = useCreateTask();
   const triageTask = useTriageTask();
   const dueSoonTasks = useDueSoonTasks(plannerScope);
   const uid = user?.uid ?? '';
@@ -175,7 +171,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const { wakeUpHour, bedTimeHour } = calendarHours;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [captureValue, setCaptureValue] = useState('');
   const [startDate, setStartDate] = useState<Date>(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -583,14 +578,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     });
   }, [updateTask]);
 
-  const handleCapture = () => {
-    if (!captureValue.trim()) return;
-    createTask.mutate({ title: captureValue.trim() });
-    setCaptureValue('');
-    // Confirm captures made from the sticky phone input.
-    if (isMobile && !drawerOpen) showToast('Added to your inbox', 'success');
-  };
-
   const inboxLink = plannerScope === 'me' && inboxCount > 0 && onOpenInbox && (
     <button
       type="button"
@@ -632,33 +619,12 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     setStartDate(clampStartDateForCalendarScroll(d, visibleDayCount));
   };
 
+  const showFamilyInbox = plannerScope === 'family' && scopedInboxTasks.length > 0;
   const sidebarContent = (
     <>
-      {/* Capture + Inbox */}
-      <div style={{ marginBottom: '12px' }}>
-        <input
-          type="text"
-          value={captureValue}
-          onChange={e => setCaptureValue(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') handleCapture(); }}
-          placeholder="+ Add a task..."
-          style={{
-            width: '100%',
-            padding: '10px 14px',
-            border: '1px solid #E7E3DF',
-            borderRadius: '12px',
-            fontSize: '14px',
-            background: '#fff',
-            color: '#1D212B',
-            outline: 'none',
-            fontFamily: 'inherit',
-            boxSizing: 'border-box',
-            transition: 'border-color 0.2s ease',
-          }}
-        />
-
-        {inboxLink && <div style={{ marginTop: '8px' }}>{inboxLink}</div>}
-        {plannerScope === 'family' && scopedInboxTasks.length > 0 && (
+      <div style={{ marginBottom: inboxLink || showFamilyInbox ? '12px' : 0 }}>
+        {inboxLink}
+        {showFamilyInbox && (
           <div style={{ marginTop: '8px' }}>
             {scopedInboxTasks.map(task => {
               return (
@@ -890,18 +856,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               padding: '12px 12px 0',
             }}
           >
-          {isMobile && (
+          {isMobile && (inboxLink || unplacedDueCount > 0) && (
             <div style={{ marginBottom: '10px', display: 'grid', gap: '8px' }}>
-              <input
-                type="text"
-                value={captureValue}
-                onChange={e => setCaptureValue(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleCapture(); }}
-                enterKeyHint="done"
-                placeholder="+ Add a task..."
-                aria-label="Add a task"
-                style={mobileCaptureInputStyle}
-              />
               {inboxLink}
               {unplacedDueCount > 0 && (
                 <button type="button" onClick={() => setDrawerOpen(true)} style={mobileDueBannerStyle}>
@@ -1166,20 +1122,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     </div>
   );
 }
-
-const mobileCaptureInputStyle: React.CSSProperties = {
-  width: '100%',
-  minHeight: '44px',
-  padding: '10px 14px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '12px',
-  fontSize: '16px',
-  background: '#fff',
-  color: '#1D212B',
-  outline: 'none',
-  fontFamily: 'inherit',
-  boxSizing: 'border-box',
-};
 
 const mobileDueBannerStyle: React.CSSProperties = {
   display: 'flex',

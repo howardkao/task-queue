@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task Queue: add a task from anywhere</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+html,body{margin:0;background:#FBFAF9;color:#1D212B;font-family:"DM Sans",system-ui,sans-serif;color-scheme:light}
+button{font-family:inherit;cursor:pointer;color:#1D212B}
+input,select,textarea{font-family:inherit;color:#1D212B;background:#fff}
+.slot:hover{background:rgba(234,102,87,0.07) !important}
+.slot:hover::after{content:attr(data-label);position:absolute;left:6px;top:6px;font-size:10px;color:#B4443A;pointer-events:none}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; min-height: 100vh; font-size: 14px; line-height: 1.4">
+
+<div style="background: #FFF8E6; border-bottom: 1px solid #F1DFA8; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+<span style="font-size: 12px; font-weight: 600; color: #5C4507; margin-right: 4px">Prototype walkthrough</span>
+<sc-for list="{{ moments }}" as="m" hint-placeholder-count="4">
+<button onClick="{{ m.pick }}" style="padding: 5px 10px; border-radius: 8px; border: 1px solid {{ m.border }}; background: {{ m.bg }}; color: {{ m.fg }}; font-size: 12px"><span style="opacity: 0.75">{{ m.n }}</span> · <span style="font-weight: 600">{{ m.label }}</span></button>
+</sc-for>
+</div>
+<div style="font-size: 12px; color: #5C4507">{{ tip }}</div>
+</div>
+
+<div style="position: relative; background: #fff; border-bottom: 1px solid #E7E3DF; padding: 7px 12px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="6">
+<button onClick="{{ t.go }}" style="border: none; background: {{ t.bg }}; color: {{ t.fg }}; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500">{{ t.label }}<sc-if value="{{ t.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="margin-left: 6px; background: {{ t.badgeBg }}; color: #B4443A; border-radius: 999px; padding: 0 6px; font-size: 11px">{{ t.badge }}</span></sc-if></button>
+</sc-for>
+<button onClick="{{ openAdd }}" style="margin-left: auto; display: flex; align-items: center; gap: 6px; border: none; background: #EA6657; color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="#fff" stroke-width="2" stroke-linecap="round"></path></svg>Add task<span style="font-size: 11px; font-weight: 500; background: rgba(255,255,255,0.25); border-radius: 4px; padding: 0 5px">N</span></button>
+<button style="border: 1px solid #E7E3DF; background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500">Menu</button>
+
+<sc-if value="{{ addOpen }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; right: 12px; top: 48px; width: 440px; max-width: calc(100vw - 24px); box-sizing: border-box; background: #fff; border: 1px solid #E7E3DF; border-radius: 12px; box-shadow: 0 14px 36px rgba(29,33,43,0.16); padding: 14px; z-index: 60; display: flex; flex-direction: column; gap: 10px">
+<label for="add-title" style="font-size: 11px; font-weight: 600; color: #6A7181; letter-spacing: 0.04em; text-transform: uppercase">New task</label>
+<input id="add-title" type="text" value="{{ addTitle }}" onChange="{{ onAddTitle }}" onKeyDown="{{ onAddKey }}" placeholder="What came up?" style="border: 1px solid #D9D4CF; border-radius: 8px; padding: 10px 12px; font-size: 15px">
+<sc-if value="{{ addDetailsClosed }}" hint-placeholder-val="{{ true }}">
+<button onClick="{{ openDetails }}" style="align-self: flex-start; border: none; background: transparent; color: #6A7181; font-size: 12px; padding: 0">+ Add details: notes, due date, where it goes</button>
+</sc-if>
+<sc-if value="{{ addDetails }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #EFEDEB; padding-top: 10px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label for="add-notes" style="font-size: 12px; font-weight: 500; color: #4B5262">Notes</label>
+<textarea id="add-notes" value="{{ addNotes }}" onChange="{{ onAddNotes }}" placeholder="Optional" style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 8px 10px; font-size: 13px; min-height: 54px; resize: vertical"></textarea>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 500; color: #4B5262">Due</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+<sc-for list="{{ dueChips }}" as="c" hint-placeholder-count="4">
+<button onClick="{{ c.pick }}" style="border: 1px solid {{ c.border }}; background: {{ c.bg }}; color: {{ c.fg }}; border-radius: 999px; padding: 4px 10px; font-size: 12px">{{ c.label }}</button>
+</sc-for>
+<sc-if value="{{ duePick }}" hint-placeholder-val="{{ false }}"><input type="date" aria-label="Due date" value="{{ addDueDate }}" onChange="{{ onAddDueDate }}" style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 6px; font-size: 12px"></sc-if>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 500; color: #4B5262">Goes to</span>
+<div style="display: flex; background: #F2F0ED; border-radius: 9px; padding: 3px; gap: 2px">
+<sc-for list="{{ destChips }}" as="c" hint-placeholder-count="3">
+<button onClick="{{ c.pick }}" style="flex: 1; border: none; border-radius: 7px; padding: 6px 8px; font-size: 12px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }}">{{ c.label }}</button>
+</sc-for>
+</div>
+<span style="font-size: 11px; color: #6A7181">{{ destNote }}</span>
+</div>
+</div>
+</sc-if>
+<div style="display: flex; align-items: center; gap: 8px; border-top: 1px solid #EFEDEB; padding-top: 10px">
+<span style="font-size: 11px; color: #6A7181">Enter adds it. Esc closes.</span>
+<button onClick="{{ closeAdd }}" style="margin-left: auto; border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 7px 12px; font-size: 12px">Cancel</button>
+<button onClick="{{ submitAdd }}" style="border: none; background: #1D212B; color: #fff; border-radius: 8px; padding: 7px 14px; font-size: 12px; font-weight: 600">{{ addBtnLabel }}</button>
+</div>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ isToday }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex: 1; min-height: 0; flex-wrap: wrap">
+<div style="flex: 999 1 560px; min-width: 0; padding: 10px 10px 16px">
+<div style="display: flex; padding: 4px 0 8px 44px; font-size: 14px; font-weight: 600">Fri, Dec 11 (Today)</div>
+<div style="display: flex">
+<div style="flex: 0 0 44px; position: relative; height: {{ calH }}px">
+<sc-for list="{{ hourLabels }}" as="h" hint-placeholder-count="11"><span style="position: absolute; right: 6px; top: {{ h.top }}px; font-size: 10px; color: #6A7181">{{ h.label }}</span></sc-for>
+</div>
+<sc-for list="{{ todayCols }}" as="d" hint-placeholder-count="1">
+<div style="flex: 1 1 0; min-width: 0; position: relative; height: {{ d.calH }}px; border-left: 1px solid #EFEDEB">
+<sc-for list="{{ d.hours }}" as="hl" hint-placeholder-count="11"><div style="position: absolute; left: 0; right: 0; top: {{ hl.top }}px; border-top: 1px dashed #E7E3DF"></div></sc-for>
+<sc-for list="{{ d.slots }}" as="sl" hint-placeholder-count="22"><button class="slot" data-label="{{ sl.label }}" aria-label="{{ sl.aria }}" onClick="{{ sl.pick }}" style="position: absolute; left: 0; right: 0; top: {{ sl.top }}px; height: {{ sl.h }}px; border: none; background: transparent; padding: 0; z-index: 1"></button></sc-for>
+<sc-for list="{{ d.items }}" as="it" hint-placeholder-count="4">
+<div style="position: absolute; left: 3px; right: 3px; top: {{ it.top }}px; height: {{ it.h }}px; box-sizing: border-box; background: {{ it.bg }}; border: {{ it.border }}; border-radius: 8px; padding: 3px 6px; overflow: hidden; z-index: 5">
+<div style="font-size: 11px; font-weight: 500; color: {{ it.fg }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.title }}</div>
+<sc-if value="{{ it.showMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 10px; color: {{ it.fg }}; opacity: 0.8">{{ it.meta }}</div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ d.showNow }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; right: 0; top: {{ d.nowTop }}px; border-top: 2px solid #E14747; z-index: 25; pointer-events: none"><div style="position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #E14747"></div></div></sc-if>
+<sc-if value="{{ d.hasDraft }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 3px; right: 3px; top: {{ d.dTop }}px; height: {{ d.dH }}px; box-sizing: border-box; border: 1.5px dashed #EA6657; border-radius: 8px; background: rgba(234,102,87,0.10); padding: 3px 6px; font-size: 11px; font-weight: 500; color: #8E2F26; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; z-index: 20">{{ d.dLabel }}</div>
+<div style="position: absolute; top: {{ d.pTop }}px; left: {{ d.pLeft }}; right: {{ d.pRight }}; width: 320px; box-sizing: border-box; background: #fff; border: 1px solid #E7E3DF; border-radius: 12px; box-shadow: 0 14px 36px rgba(29,33,43,0.16); padding: 12px; z-index: 40; display: flex; flex-direction: column; gap: 9px">
+<div style="font-size: 12px; color: #4B5262">{{ draftUi.when }}</div>
+<input type="text" aria-label="Task name" value="{{ draftUi.title }}" onChange="{{ draftUi.onTitle }}" onKeyDown="{{ draftUi.onKey }}" placeholder="What came up?" style="border: 1px solid #D9D4CF; border-radius: 8px; padding: 9px 11px; font-size: 14px">
+<div style="font-size: 11px; color: #6A7181">30 minutes. Drag the block afterward to move or resize it.</div>
+<div style="display: flex; background: #F2F0ED; border-radius: 9px; padding: 3px; gap: 2px">
+<sc-for list="{{ draftUi.destChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.pick }}" style="flex: 1; border: none; border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }}">{{ c.label }}</button></sc-for>
+</div>
+<sc-if value="{{ draftUi.detailsClosed }}" hint-placeholder-val="{{ true }}"><button onClick="{{ draftUi.openDetails }}" style="align-self: flex-start; border: none; background: transparent; color: #6A7181; font-size: 12px; padding: 0">+ Add a note</button></sc-if>
+<sc-if value="{{ draftUi.detailsOpen }}" hint-placeholder-val="{{ false }}"><textarea aria-label="Notes" value="{{ draftUi.notes }}" onChange="{{ draftUi.onNotes }}" placeholder="Optional" style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 7px 9px; font-size: 13px; min-height: 50px; resize: vertical"></textarea></sc-if>
+<div style="display: flex; gap: 8px; align-items: center; border-top: 1px solid #EFEDEB; padding-top: 9px">
+<button onClick="{{ draftUi.cancel }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 6px 11px; font-size: 12px">Cancel</button>
+<button onClick="{{ draftUi.save }}" style="margin-left: auto; border: none; background: #1D212B; color: #fff; border-radius: 8px; padding: 6px 13px; font-size: 12px; font-weight: 600">Put on calendar</button>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex: 1 1 380px; max-width: 460px; border-left: 1px solid #E7E3DF; background: #fff; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="border: 1px solid #E7E3DF; border-radius: 12px; overflow: hidden">
+<div style="background: #F2F0ED; padding: 10px 12px; font-size: 13px"><span style="font-size: 10px; font-weight: 600; color: #B4443A; margin-right: 6px">NOW</span><span style="font-weight: 600">House chores (30 min max) until 12:00pm</span></div>
+<div style="margin: 10px; border: 1px dashed #EA6657; background: rgba(234,102,87,0.12); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 8px; align-items: baseline"><span style="font-weight: 600; flex: 1">secure console table to wall</span><span style="font-size: 11px; color: #4B5262">11:30am–12:00pm</span></div>
+<div style="display: flex; gap: 6px"><button style="border: none; background: #1D212B; color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px">✓ Complete</button><button style="border: 1px solid #E7E3DF; background: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px">Not today</button></div>
+</div>
+</div>
+<div style="font-size: 11px; font-weight: 600; color: #6A7181; letter-spacing: 0.04em">NOTES FOR TONIGHT'S RETRO</div>
+<div style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 9px 12px; font-size: 13px; color: #6A7181">How's it going? Enter to add</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isPlan }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex: 1; min-height: 0; flex-wrap: wrap">
+<div style="flex: 999 1 640px; min-width: 0; padding: 10px 10px 16px">
+<div style="display: flex; padding: 4px 0 8px 44px">
+<sc-for list="{{ planCols }}" as="d" hint-placeholder-count="5"><div style="flex: 1 1 0; min-width: 0; font-size: 12px; font-weight: {{ d.headWeight }}; padding-left: 6px">{{ d.head }}</div></sc-for>
+</div>
+<div style="display: flex">
+<div style="flex: 0 0 44px; position: relative; height: {{ calH }}px">
+<sc-for list="{{ hourLabels }}" as="h" hint-placeholder-count="11"><span style="position: absolute; right: 6px; top: {{ h.top }}px; font-size: 10px; color: #6A7181">{{ h.label }}</span></sc-for>
+</div>
+<sc-for list="{{ planCols }}" as="d" hint-placeholder-count="5">
+<div style="flex: 1 1 0; min-width: 0; position: relative; height: {{ d.calH }}px; border-left: 1px solid #EFEDEB">
+<sc-for list="{{ d.hours }}" as="hl" hint-placeholder-count="11"><div style="position: absolute; left: 0; right: 0; top: {{ hl.top }}px; border-top: 1px dashed #E7E3DF"></div></sc-for>
+<sc-for list="{{ d.slots }}" as="sl" hint-placeholder-count="22"><button class="slot" data-label="{{ sl.label }}" aria-label="{{ sl.aria }}" onClick="{{ sl.pick }}" style="position: absolute; left: 0; right: 0; top: {{ sl.top }}px; height: {{ sl.h }}px; border: none; background: transparent; padding: 0; z-index: 1"></button></sc-for>
+<sc-for list="{{ d.items }}" as="it" hint-placeholder-count="4">
+<div style="position: absolute; left: 3px; right: 3px; top: {{ it.top }}px; height: {{ it.h }}px; box-sizing: border-box; background: {{ it.bg }}; border: {{ it.border }}; border-radius: 8px; padding: 3px 6px; overflow: hidden; z-index: 5">
+<div style="font-size: 11px; font-weight: 500; color: {{ it.fg }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.title }}</div>
+<sc-if value="{{ it.showMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 10px; color: {{ it.fg }}; opacity: 0.8">{{ it.meta }}</div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ d.showNow }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; right: 0; top: {{ d.nowTop }}px; border-top: 2px solid #E14747; z-index: 25; pointer-events: none"><div style="position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #E14747"></div></div></sc-if>
+<sc-if value="{{ d.hasDraft }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 3px; right: 3px; top: {{ d.dTop }}px; height: {{ d.dH }}px; box-sizing: border-box; border: 1.5px dashed #EA6657; border-radius: 8px; background: rgba(234,102,87,0.10); padding: 3px 6px; font-size: 11px; font-weight: 500; color: #8E2F26; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; z-index: 20">{{ d.dLabel }}</div>
+<div style="position: absolute; top: {{ d.pTop }}px; left: {{ d.pLeft }}; right: {{ d.pRight }}; width: 320px; box-sizing: border-box; background: #fff; border: 1px solid #E7E3DF; border-radius: 12px; box-shadow: 0 14px 36px rgba(29,33,43,0.16); padding: 12px; z-index: 40; display: flex; flex-direction: column; gap: 9px">
+<div style="font-size: 12px; color: #4B5262">{{ draftUi.when }}</div>
+<input type="text" aria-label="Task name" value="{{ draftUi.title }}" onChange="{{ draftUi.onTitle }}" onKeyDown="{{ draftUi.onKey }}" placeholder="What came up?" style="border: 1px solid #D9D4CF; border-radius: 8px; padding: 9px 11px; font-size: 14px">
+<div style="font-size: 11px; color: #6A7181">30 minutes. Drag the block afterward to move or resize it.</div>
+<div style="display: flex; background: #F2F0ED; border-radius: 9px; padding: 3px; gap: 2px">
+<sc-for list="{{ draftUi.destChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.pick }}" style="flex: 1; border: none; border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }}">{{ c.label }}</button></sc-for>
+</div>
+<sc-if value="{{ draftUi.detailsClosed }}" hint-placeholder-val="{{ true }}"><button onClick="{{ draftUi.openDetails }}" style="align-self: flex-start; border: none; background: transparent; color: #6A7181; font-size: 12px; padding: 0">+ Add a note</button></sc-if>
+<sc-if value="{{ draftUi.detailsOpen }}" hint-placeholder-val="{{ false }}"><textarea aria-label="Notes" value="{{ draftUi.notes }}" onChange="{{ draftUi.onNotes }}" placeholder="Optional" style="border: 1px solid #E7E3DF; border-radius: 8px; padding: 7px 9px; font-size: 13px; min-height: 50px; resize: vertical"></textarea></sc-if>
+<div style="display: flex; gap: 8px; align-items: center; border-top: 1px solid #EFEDEB; padding-top: 9px">
+<button onClick="{{ draftUi.cancel }}" style="border: 1px solid #E7E3DF; background: #fff; border-radius: 8px; padding: 6px 11px; font-size: 12px">Cancel</button>
+<button onClick="{{ draftUi.save }}" style="margin-left: auto; border: none; background: #1D212B; color: #fff; border-radius: 8px; padding: 6px 13px; font-size: 12px; font-weight: 600">Put on calendar</button>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="flex: 1 1 420px; max-width: 560px; border-left: 1px solid #E7E3DF; background: #fff; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px"><button onClick="{{ goInbox }}" style="border: none; background: transparent; color: #B4443A; font-size: 12px; padding: 0; text-decoration: underline">{{ inboxLink }}</button><span style="color: #6A7181">The add box that sat here moved to the header.</span></div>
+<div style="display: flex; background: #F2F0ED; border-radius: 10px; padding: 3px">
+<sc-for list="{{ laneTabs }}" as="lt" hint-placeholder-count="2">
+<button onClick="{{ lt.go }}" style="flex: 1; border: none; border-radius: 8px; padding: 7px 8px; font-size: 13px; font-weight: 500; background: {{ lt.bg }}; color: {{ lt.fg }}">{{ lt.label }}</button>
+</sc-for>
+</div>
+<sc-for list="{{ railGroups }}" as="g" hint-placeholder-count="3">
+<div style="border: 1px solid #E7E3DF; border-radius: 10px; overflow: hidden">
+<div style="background: #FAF8F5; padding: 7px 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: #6A7181; display: flex">{{ g.name }}<span style="margin-left: auto; font-weight: 500">{{ g.count }}</span></div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
+<div style="border-top: 1px solid #EFEDEB; padding: 8px 10px; background: {{ r.bg }}"><div style="font-size: 13px; font-weight: 500">{{ r.title }}</div><sc-if value="{{ r.hasMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: {{ r.metaFg }}; margin-top: 2px">{{ r.meta }}</div></sc-if></div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isInbox }}" hint-placeholder-val="{{ false }}">
+<div style="max-width: 760px; width: 100%; margin: 0 auto; padding: 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Inbox</h1>
+<p style="margin: 0; font-size: 13px; color: #6A7181">Sort each one, then Submit. Details added at capture come along.</p>
+<sc-for list="{{ inboxRows }}" as="r" hint-placeholder-count="3">
+<div style="border: 1px solid #E7E3DF; border-radius: 10px; background: {{ r.bg }}; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+<div><div style="font-size: 14px; font-weight: 500">{{ r.title }}</div><sc-if value="{{ r.hasMeta }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: #4B5262; margin-top: 2px">{{ r.meta }}</div></sc-if></div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px">Vital</span><span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px">Other</span><span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px">Investment</span><span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px">Icebox</span><span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px">Next week</span><span style="border: 1px solid #E7E3DF; border-radius: 6px; padding: 3px 9px; font-size: 12px; color: #B42318">Delete</span>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}">
+<div style="max-width: 760px; width: 100%; margin: 0 auto; padding: 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">{{ otherName }}</h1>
+<div style="border: 1px dashed #D9D4CF; border-radius: 12px; padding: 40px 20px; text-align: center; color: #6A7181; font-size: 13px">This page is unchanged. The point: + Add task in the header works from here too.</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #1D212B; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: flex; gap: 14px; align-items: center; z-index: 80; box-shadow: 0 10px 28px rgba(29,33,43,0.25)">
+<span>{{ toast }}</span>
+<button onClick="{{ undo }}" style="border: none; background: transparent; color: #F7B0A8; font-size: 13px; font-weight: 600; padding: 0">Undo</button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+var PX = 52, START = 8, END = 19, NOW = 11 * 60 + 45;
+var DAYS = ['Fri, Dec 11 (Today)', 'Sat, Dec 12', 'Sun, Dec 13', 'Mon, Dec 14', 'Tue, Dec 15'];
+var SEED = [
+  { day: 0, s: 630, e: 690, title: 'mandatory school reporter training', kind: 'task' },
+  { day: 0, s: 690, e: 720, title: 'secure console table to wall', kind: 'task' },
+  { day: 0, s: 720, e: 735, title: 'Meditate', kind: 'event' },
+  { day: 0, s: 900, e: 945, title: 'Hanwen shuttle pickup', kind: 'event' },
+  { day: 0, s: 945, e: 975, title: 'pay Qianhua', kind: 'event' },
+  { day: 0, s: 990, e: 1050, title: 'Hanwen pickup', kind: 'event' },
+  { day: 2, s: 720, e: 900, title: 'Emeryville Santa', kind: 'event' },
+  { day: 3, s: 900, e: 945, title: 'Hanwen shuttle pickup', kind: 'event' },
+  { day: 3, s: 960, e: 990, title: 'BART pickup', kind: 'event' },
+  { day: 3, s: 990, e: 1050, title: 'Hanwen pickup', kind: 'event' },
+  { day: 4, s: 660, e: 720, title: 'JSC-4825', kind: 'task' },
+  { day: 4, s: 960, e: 990, title: 'BART pickup', kind: 'event' },
+  { day: 4, s: 1020, e: 1050, title: 'Wildwood pickup', kind: 'event' }
+];
+var RAIL = {
+  vital: [
+    { name: '(UNCATEGORIZED)', rows: ['follow the AgentOS program', 'Explore Exponent'] },
+    { name: 'FIND A NEW JOB', rows: ['review job listings', 'Follow up on Target Company list'] },
+    { name: 'BABY-PROOF THE HOUSE', rows: ['secure plant pedestal to wall'] }
+  ],
+  other: [
+    { name: '(UNCATEGORIZED)', rows: ['fill tanks', 'clean roof gutters', 'review spending for fraud'] }
+  ]
+};
+var DUE = [['today', 'Today', 'Fri, Dec 11'], ['tomorrow', 'Tomorrow', 'Sat, Dec 12'], ['nextfri', 'Next Fri', 'Fri, Dec 18'], ['pick', 'Pick a date', '']];
+var MOMENTS = [
+  { id: 'jot', n: '1', label: 'Jot it to the Inbox', tab: 'investments', add: {},
+    tip: 'You are on Investments. Click + Add task in the header (in the app, N does it too), type a few words, press Enter. It lands in the Inbox and you never leave the page.' },
+  { id: 'details', n: '2', label: 'Add it with details', tab: 'plan', add: { details: true, title: 'Renew car registration', notes: 'Renewal notice is in the mail pile', due: 'nextfri' },
+    tip: 'Same box, with Add details open: a note, a due date, and where it goes. All optional. Leave it on Inbox to sort later, or pick Vital or Other to file it now and skip the Inbox.' },
+  { id: 'today', n: '3', label: 'Something came up today', tab: 'today', draft: { day: 0, start: 810, len: 30 },
+    tip: 'Click any open half hour on the calendar. A draft block appears with a small box: name it, set the length, press Enter, and it is on the calendar. Cancel or Esc and nothing is saved.' },
+  { id: 'plan', n: '4', label: 'Book it on another day', tab: 'plan', draft: { day: 3, start: 600, len: 30 },
+    tip: 'The same click works on any day in Plan. Try other open slots too; hover shows the time you would get.' }
+];
+
+function hm(m) { var h = Math.floor(m / 60), mm = m % 60, ap = h >= 12 ? 'pm' : 'am', h12 = ((h + 11) % 12) + 1; return h12 + (mm ? ':' + (mm < 10 ? '0' : '') + mm : '') + ap; }
+function range(a, b) { return hm(a).replace(/(am|pm)$/, (a < 720) === (b < 720) ? '' : '$1') + '–' + hm(b); }
+function emptyAdd() { return { open: false, details: false, title: '', notes: '', due: '', dueDate: '', dest: 'inbox' }; }
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { moment: 'jot', tab: 'investments', lane: 'vital', add: Object.assign(emptyAdd(), { open: true }), draft: null, added: [], toast: '' };
+  }
+
+  goMoment(m) {
+    var add = emptyAdd(), draft = null;
+    if (m.add) { add = Object.assign(add, m.add, { open: true }); }
+    if (m.draft) { draft = Object.assign({ title: '', dest: 'other', details: false, notes: '', due: '' }, m.draft); }
+    this.setState({ moment: m.id, tab: m.tab, add: add, draft: draft, toast: '' });
+  }
+  setAdd(p) { this.setState({ add: Object.assign({}, this.state.add, p) }); }
+  setDraft(p) { this.setState({ draft: Object.assign({}, this.state.draft, p) }); }
+  flash(text) {
+    var self = this; clearTimeout(this.timer);
+    this.setState({ toast: text });
+    this.timer = setTimeout(function () { self.setState({ toast: '' }); }, 7000);
+  }
+  dueLabel(key, date) {
+    if (key === 'pick') return date ? 'Due ' + date : '';
+    var d = DUE.find(function (x) { return x[0] === key; });
+    return d ? 'Due ' + d[2] : '';
+  }
+  submitAdd() {
+    var a = this.state.add, title = a.title.trim();
+    if (!title) return;
+    var item = { title: title, dest: a.dest, notes: a.notes.trim(), due: this.dueLabel(a.due, a.dueDate) };
+    var where = a.dest === 'inbox' ? 'Inbox' : a.dest === 'vital' ? 'Vital' : 'Other';
+    this.setState({ added: this.state.added.concat([item]), add: emptyAdd(), lane: a.dest === 'other' ? 'other' : this.state.lane });
+    this.flash('Added to ' + where + ': ' + title);
+  }
+  saveDraft() {
+    var d = this.state.draft, title = d.title.trim() || 'New task';
+    var item = { title: title, dest: d.dest, notes: d.notes.trim(), due: '', day: d.day, s: d.start, e: d.start + d.len, kind: 'task', fresh: true };
+    this.setState({ added: this.state.added.concat([item]), draft: null });
+    this.flash('On the calendar, ' + DAYS[d.day].replace(' (Today)', '') + ' at ' + hm(d.start) + ': ' + title);
+  }
+  undo() {
+    clearTimeout(this.timer);
+    this.setState({ added: this.state.added.slice(0, -1), toast: '' });
+  }
+
+  buildCol(day, wide) {
+    var self = this, s = this.state, draft = s.draft, calH = (END - START) * PX;
+    var slots = [];
+    for (var m = START * 60; m < END * 60; m += 30) {
+      (function (min) {
+        slots.push({ top: (min - START * 60) / 60 * PX, h: PX / 2, label: '+ ' + hm(min), aria: 'New task at ' + hm(min) + ', ' + DAYS[day],
+          pick: function () { self.setState({ draft: { day: day, start: min, len: 30, title: '', dest: 'other', details: false, notes: '', due: '' }, add: emptyAdd(), moment: null }); } });
+      })(m);
+    }
+    var items = SEED.concat(s.added.filter(function (a) { return a.kind === 'task'; })).filter(function (it) { return it.day === day; }).map(function (it) {
+      var task = it.kind === 'task', h = (it.e - it.s) / 60 * PX - 2;
+      return { top: (it.s - START * 60) / 60 * PX + 1, h: h, title: it.title, meta: range(it.s, it.e), showMeta: h >= 34,
+        bg: task ? 'rgba(234,102,87,0.14)' : '#F2F0ED', border: task ? (it.fresh ? '1.5px solid #EA6657' : '1px dashed #EA6657') : '1px solid #E2DFDB', fg: task ? '#8E2F26' : '#4B5262' };
+    });
+    var hours = []; for (var h = START; h < END; h++) hours.push({ top: (h - START) * PX });
+    var has = !!draft && draft.day === day;
+    var dTop = has ? (draft.start - START * 60) / 60 * PX : 0;
+    var popH = has && draft.details ? 400 : 290;
+    var pTop = Math.max(0, Math.min(dTop - 8, calH - popH));
+    var popLeft = wide ? 'auto' : (day <= 2 ? 'calc(100% + 6px)' : 'auto');
+    var popRight = wide ? '16px' : (day <= 2 ? 'auto' : 'calc(100% + 6px)');
+    return {
+      head: DAYS[day], headWeight: day === 0 ? 600 : 500, calH: calH, slots: slots, items: items, hours: hours,
+      hasDraft: has, dTop: dTop + 1, dH: has ? draft.len / 60 * PX - 2 : 0,
+      dLabel: has ? ((draft.title.trim() || 'New task') + ' · ' + range(draft.start, draft.start + draft.len)) : '',
+      pTop: pTop, pLeft: popLeft, pRight: popRight,
+      showNow: day === 0, nowTop: (NOW - START * 60) / 60 * PX
+    };
+  }
+
+  renderVals() {
+    var self = this, s = this.state, a = s.add, d = s.draft;
+    var active = MOMENTS.find(function (m) { return m.id === s.moment; });
+    var moments = MOMENTS.map(function (m) { var on = s.moment === m.id; return { n: m.n, label: m.label, pick: function () { self.goMoment(m); }, bg: on ? '#1D212B' : '#fff', fg: on ? '#fff' : '#1D212B', border: on ? '#1D212B' : '#E2D3A6' }; });
+    var inboxAdded = s.added.filter(function (x) { return x.dest === 'inbox' && x.kind !== 'task'; });
+    var inboxCount = 2 + inboxAdded.length;
+    var tabDefs = [['today', 'Today'], ['plan', 'Plan'], ['inbox', 'Inbox'], ['family', 'Family'], ['investments', 'Investments'], ['retros', 'Retros']];
+    var tabs = tabDefs.map(function (t) {
+      var on = s.tab === t[0];
+      return { label: t[1], go: function () { self.setState({ tab: t[0], moment: null, draft: null }); }, bg: on ? '#EA6657' : 'transparent', fg: on ? '#fff' : '#6A7181',
+        hasBadge: t[0] === 'inbox', badge: inboxCount, badgeBg: on ? '#fff' : '#FDF1EF' };
+    });
+    var dueChips = DUE.map(function (x) { var on = a.due === x[0]; return { label: x[1], pick: function () { self.setAdd({ due: on ? '' : x[0] }); }, bg: on ? '#1D212B' : '#fff', fg: on ? '#fff' : '#1D212B', border: on ? '#1D212B' : '#E7E3DF' }; });
+    var destChips = [['inbox', 'Inbox'], ['vital', 'Vital'], ['other', 'Other']].map(function (x) { var on = a.dest === x[0]; return { label: x[1], pick: function () { self.setAdd({ dest: x[0] }); }, bg: on ? '#fff' : 'transparent', fg: on ? '#1D212B' : '#6A7181' }; });
+    var hourLabels = []; for (var h = START; h < END; h++) hourLabels.push({ top: Math.max(0, (h - START) * PX - 6), label: hm(h * 60) });
+
+    var draftUi = { lenChips: [], destChips: [] };
+    if (d) {
+      draftUi = {
+        title: d.title, when: DAYS[d.day].replace(' (Today)', ', today') + ' · ' + range(d.start, d.start + d.len),
+        onTitle: function (e) { self.setDraft({ title: e.target.value }); },
+        onKey: function (e) { if (e.key === 'Enter') { e.preventDefault(); self.saveDraft(); } if (e.key === 'Escape') self.setState({ draft: null }); },
+        lenChips: [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hr'], [90, '1.5 hr']].map(function (x) { var on = d.len === x[0]; return { label: x[1], pick: function () { self.setDraft({ len: x[0] }); }, bg: on ? '#1D212B' : '#fff', fg: on ? '#fff' : '#1D212B', border: on ? '#1D212B' : '#E7E3DF' }; }),
+        destChips: [['vital', 'Vital'], ['other', 'Other']].map(function (x) { var on = d.dest === x[0]; return { label: x[1], pick: function () { self.setDraft({ dest: x[0] }); }, bg: on ? '#fff' : 'transparent', fg: on ? '#1D212B' : '#6A7181' }; }),
+        detailsOpen: d.details, detailsClosed: !d.details, openDetails: function () { self.setDraft({ details: true }); },
+        notes: d.notes, onNotes: function (e) { self.setDraft({ notes: e.target.value }); },
+        save: function () { self.saveDraft(); }, cancel: function () { self.setState({ draft: null }); }
+      };
+    }
+
+    var railGroups = RAIL[s.lane].map(function (g, i) {
+      var rows = g.rows.map(function (t) { return { title: t, hasMeta: false, meta: '', bg: '#fff', metaFg: '#6A7181' }; });
+      if (i === 0) {
+        var fresh = s.added.filter(function (x) { return x.dest === s.lane; }).map(function (x) {
+          var meta = [x.kind === 'task' ? 'On the calendar ' + DAYS[x.day].replace(' (Today)', '') + ', ' + range(x.s, x.e) : '', x.due, x.notes ? 'Has notes' : ''].filter(Boolean).join(' · ');
+          return { title: x.title, hasMeta: !!meta, meta: meta, bg: '#FDF6F4', metaFg: '#B4443A' };
+        });
+        rows = fresh.concat(rows);
+      }
+      return { name: g.name, count: rows.length, rows: rows };
+    });
+    var laneTabs = [['vital', 'Vital'], ['other', 'Other']].map(function (x) { var on = s.lane === x[0]; return { label: x[1], go: function () { self.setState({ lane: x[0] }); }, bg: on ? '#EA6657' : 'transparent', fg: on ? '#fff' : '#4B5262' }; });
+    var inboxRows = [{ title: 'Tesla cabin air filter', hasMeta: false, meta: '', bg: '#fff' }, { title: 'wiper blades', hasMeta: false, meta: '', bg: '#fff' }].concat(inboxAdded.map(function (x) {
+      var meta = [x.due, x.notes].filter(Boolean).join(' · ');
+      return { title: x.title, hasMeta: !!meta, meta: meta, bg: '#FDF6F4' };
+    }));
+
+    return {
+      moments: moments, tip: active ? active.tip : 'Free play: try + Add task from any tab, or click an open slot on Today or Plan.',
+      tabs: tabs, openAdd: function () { self.setState({ add: Object.assign(emptyAdd(), { open: true }), draft: null }); },
+      addOpen: a.open, addDetails: a.details, addDetailsClosed: !a.details, addTitle: a.title,
+      onAddTitle: function (e) { self.setAdd({ title: e.target.value }); },
+      onAddKey: function (e) { if (e.key === 'Enter') { e.preventDefault(); self.submitAdd(); } if (e.key === 'Escape') self.setState({ add: emptyAdd() }); },
+      openDetails: function () { self.setAdd({ details: true }); },
+      addNotes: a.notes, onAddNotes: function (e) { self.setAdd({ notes: e.target.value }); },
+      dueChips: dueChips, duePick: a.due === 'pick', addDueDate: a.dueDate, onAddDueDate: function (e) { self.setAdd({ dueDate: e.target.value }); },
+      destChips: destChips,
+      destNote: a.dest === 'inbox' ? 'Sorted later, with the rest of the Inbox.' : 'Skips the Inbox and goes straight into ' + (a.dest === 'vital' ? 'Vital' : 'Other') + ', uncategorized.',
+      addBtnLabel: a.dest === 'inbox' ? 'Add to Inbox' : a.dest === 'vital' ? 'Add to Vital' : 'Add to Other',
+      closeAdd: function () { self.setState({ add: emptyAdd() }); }, submitAdd: function () { self.submitAdd(); },
+      isToday: s.tab === 'today', isPlan: s.tab === 'plan', isInbox: s.tab === 'inbox', isOther: ['family', 'investments', 'retros'].indexOf(s.tab) >= 0,
+      otherName: s.tab.charAt(0).toUpperCase() + s.tab.slice(1),
+      calH: (END - START) * PX, hourLabels: hourLabels,
+      todayCols: [this.buildCol(0, true)], planCols: [0, 1, 2, 3, 4].map(function (i) { return self.buildCol(i, false); }),
+      draftUi: draftUi,
+      inboxLink: inboxCount + ' in Inbox', goInbox: function () { self.setState({ tab: 'inbox', moment: null }); },
+      laneTabs: laneTabs, railGroups: railGroups, inboxRows: inboxRows,
+      hasToast: !!s.toast, toast: s.toast, undo: function () { self.undo(); }
+    };
+  }
+}
+</script>
+</body>
+</html>
