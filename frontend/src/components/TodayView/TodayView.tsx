@@ -6,7 +6,6 @@ import {
   useOtherTasks,
   useInboxTasksV2,
   useTriageTask,
-  useUpdateTask,
   useCompleteTask,
   useIceboxTask,
   useDueSoonTasks,
@@ -21,7 +20,8 @@ import { readPlannerStorage, writePlannerStorage } from '../../plannerStorage';
 import { useIsMobile, useViewportWidth } from '../../hooks/useViewport';
 import { TaskSheet } from '../shared/TaskSheet';
 import { useCalendarFeeds, useEventsForRange } from '../../hooks/useCalendar';
-import type { PlacedTaskDragPreview } from './dayCalendarTypes';
+import type { CalendarQuickAddSlot, PlacedTaskDragPreview } from './dayCalendarTypes';
+import { useCalendarTaskPlacement } from './useCalendarTaskPlacement';
 import type { Task } from '../../types';
 import { SideDrawer } from '../shared/SideDrawer';
 import { CalendarSettingsDrawer, useCalendarHours } from './CalendarSettingsDrawer';
@@ -37,7 +37,7 @@ import {
   isCalendarScrollAtPastLimit,
 } from '../../calendar/calendarLimits';
 import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
-import { markRoutineConflicts } from './dayCalendarUtils';
+import { formatHourMinute, getTimedDragStart, markRoutineConflicts } from './dayCalendarUtils';
 import { deadlineDayKey, decodePlacementOnDay, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
 import {
   calendarEventTypeForTask,
@@ -45,7 +45,6 @@ import {
   getNowZones,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
-import { formatHourMinute, snapToGrid } from './dayCalendarUtils';
 import { CALENDAR_FEED_PALETTE, hsl, hslAlpha, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
 
 /** Height of the sticky "Now" bar above the day grids, and the gap below it. */
@@ -163,6 +162,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   usePreserveExpandedTaskRowScroll(expandedTaskId, getTaskListScrollParent, listScrollStabilizeKey);
   const dayGridElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const [placedTaskDragPreview, setPlacedTaskDragPreview] = useState<PlacedTaskDragPreview | null>(null);
+  const [quickAddSlot, setQuickAddSlot] = useState<CalendarQuickAddSlot | null>(null);
   const sidebarDropDurationHoursRef = useRef(defaultPlacementDurationHoursForTaskSize(null));
   const [dayCount, setDayCount] = useState<DesktopCalendarDayCount>(() =>
     desktopCalendarDayCountFromStorage(readPlannerStorage(plannerScope, 'dayCount')),
@@ -236,8 +236,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     () => new Map([...allListTasks, ...scopedInboxTasks].map((task) => [task.id, getTaskDueInfo(task.deadline, todayKey)])),
     [allListTasks, scopedInboxTasks, todayKey],
   );
-
-  const updateTask = useUpdateTask();
 
   // Derived map for easy lookup
   const placedTasksMap = useMemo(() => {
@@ -438,36 +436,19 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   }, []);
 
   const computeTimedDragPlacement = useCallback(
-    (clientX: number, clientY: number, prevDateKey: string, duration: number): { dateKey: string; startHour: number } | null => {
+    (clientX: number, clientY: number, prevDateKey: string, duration: number, insideOnly = false) => {
       const grids = dayGridElementsRef.current;
       const dateKey = resolveStickyDateKey(grids, dateKeys, prevDateKey, clientX);
-      const grid = grids.get(dateKey);
-      if (!grid) return null;
-      const rect = grid.getBoundingClientRect();
-      const y = clientY - rect.top;
-      let hour = wakeUpHour + y / PX_PER_HOUR;
-      hour = snapToGrid(Math.max(wakeUpHour, Math.min(hour, bedTimeHour)));
-      const startHour = Math.max(wakeUpHour, Math.min(hour, bedTimeHour - duration));
-      return { dateKey, startHour };
+      const startHour = getTimedDragStart(grids.get(dateKey), clientY, duration, wakeUpHour, bedTimeHour, insideOnly);
+      return startHour === null ? null : { dateKey, startHour };
     },
     [dateKeys, wakeUpHour, bedTimeHour],
   );
 
   const computeTimedDragPlacementIfInside = useCallback(
-    (clientX: number, clientY: number, prevDateKey: string, duration: number): { dateKey: string; startHour: number } | null => {
-      const grids = dayGridElementsRef.current;
-      const dateKey = resolveStickyDateKey(grids, dateKeys, prevDateKey, clientX);
-      const grid = grids.get(dateKey);
-      if (!grid) return null;
-      const rect = grid.getBoundingClientRect();
-      if (clientY < rect.top || clientY > rect.bottom) return null;
-      const y = clientY - rect.top;
-      let hour = wakeUpHour + y / PX_PER_HOUR;
-      hour = snapToGrid(Math.max(wakeUpHour, Math.min(hour, bedTimeHour)));
-      const startHour = Math.max(wakeUpHour, Math.min(hour, bedTimeHour - duration));
-      return { dateKey, startHour };
-    },
-    [dateKeys, wakeUpHour, bedTimeHour],
+    (clientX: number, clientY: number, prevDateKey: string, duration: number) =>
+      computeTimedDragPlacement(clientX, clientY, prevDateKey, duration, true),
+    [computeTimedDragPlacement],
   );
 
   const computeAllDayDragDateKey = useCallback(
@@ -516,67 +497,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     sidebarDropDurationHoursRef.current = defaultPlacementDurationHoursForTaskSize(null);
   }, []);
 
-  const handleTaskDrop = useCallback((taskId: string, startHour: number, dateKey: string) => {
-    const task = calendarTasksById.get(taskId);
-    if (!task) return;
-    const placement = task.placement;
-    const fromAllDay = placement && decodePlacementOnDay(placement, placement.date)?.allDay;
-    const duration = fromAllDay && placement.duration >= 23.9
-      ? 2
-      : placement?.duration ?? defaultPlacementDurationHoursForTaskSize(task.size);
-    const clampedStart = Math.max(wakeUpHour, Math.min(startHour, bedTimeHour - duration));
-    updateTask.mutate({
-      id: taskId,
-      data: {
-        placement: {
-          date: dateKey,
-          startHour: clampedStart,
-          duration,
-        },
-      },
-    });
-  }, [calendarTasksById, updateTask, wakeUpHour, bedTimeHour]);
-
-  const handleTaskMove = useCallback((taskId: string, startHour: number, dateKey: string) => {
-    const task = calendarTasksById.get(taskId);
-    if (!task || !task.placement) return;
-    updateTask.mutate({
-      id: taskId,
-      data: {
-        placement: { ...task.placement, startHour, date: dateKey },
-      },
-    });
-  }, [calendarTasksById, updateTask]);
-
-  const handleTaskAllDayMove = useCallback((taskId: string, dateKey: string) => {
-    const task = calendarTasksById.get(taskId);
-    if (!task) return;
-    const base = task.placement ?? { date: dateKey, startHour: 0, duration: 24 };
-    updateTask.mutate({
-      id: taskId,
-      data: {
-        placement: { ...base, date: dateKey },
-      },
-    });
-  }, [calendarTasksById, updateTask]);
-
-  const handleTaskResize = useCallback((taskId: string, duration: number) => {
-    const task = calendarTasksById.get(taskId);
-    if (!task || !task.placement) return;
-    updateTask.mutate({
-      id: taskId,
-      data: {
-        placement: { ...task.placement, duration },
-      },
-    });
-  }, [calendarTasksById, updateTask]);
-
-  const handleTaskRemove = useCallback((taskId: string) => {
-    updateTask.mutate({
-      id: taskId,
-      data: { placement: null },
-    });
-  }, [updateTask]);
+  const placementHandlers = useCalendarTaskPlacement(calendarTasksById, wakeUpHour, bedTimeHour);
 
   const inboxLink = plannerScope === 'me' && inboxCount > 0 && onOpenInbox && (
     <button
@@ -1028,11 +949,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                 computeTimedDragPlacement={computeTimedDragPlacement}
                 computeTimedDragPlacementIfInside={computeTimedDragPlacementIfInside}
                 computeAllDayDragDateKey={computeAllDayDragDateKey}
-                onTaskDrop={handleTaskDrop}
-                onTaskMove={handleTaskMove}
-                onTaskAllDayMove={handleTaskAllDayMove}
-                onTaskResize={handleTaskResize}
-                onTaskRemove={handleTaskRemove}
+                {...placementHandlers}
+                quickAddSlot={quickAddSlot}
+                onQuickAddSlotChange={setQuickAddSlot}
+                quickAddForFamily={plannerScope === 'family'}
                 onPlacedTaskDragPreviewChange={setPlacedTaskDragPreview}
                 activePlacedDragTaskId={placedTaskDragPreview?.taskId ?? null}
                 sidebarDropDurationHoursRef={sidebarDropDurationHoursRef}

@@ -1,9 +1,25 @@
 import { getCalendarEventChrome } from '../../theme/calendarFeedPalette';
-import { SNAP } from './dayCalendarConstants';
+import { PX_PER_HOUR, SNAP } from './dayCalendarConstants';
 import type { CalEvent } from './dayCalendarTypes';
 
 export function snapToGrid(hour: number): number {
   return Math.round(hour / SNAP) * SNAP;
+}
+
+export function getTimedDragStart(
+  grid: HTMLDivElement | null | undefined,
+  clientY: number,
+  duration: number,
+  startHour: number,
+  endHour: number,
+  insideOnly = false,
+): number | null {
+  if (!grid) return null;
+  const rect = grid.getBoundingClientRect();
+  if (insideOnly && (clientY < rect.top || clientY > rect.bottom)) return null;
+  const hour = startHour + (clientY - rect.top) / PX_PER_HOUR;
+  const snapped = snapToGrid(Math.max(startHour, Math.min(hour, endHour)));
+  return Math.max(startHour, Math.min(snapped, endHour - duration));
 }
 
 export function isPlacedTaskEventType(type: CalEvent['type']): boolean {

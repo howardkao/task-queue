@@ -19,9 +19,11 @@ import { CALENDAR_FEED_PALETTE, getPlacedTaskCalendarChrome, hsl, normalizeFeedC
 import { CalendarSettingsDrawer, useCalendarHours } from '../TodayView/CalendarSettingsDrawer';
 import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
-import { formatHourMinute, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
+import type { CalendarQuickAddSlot, PlacedTaskDragPreview } from '../TodayView/dayCalendarTypes';
+import { formatHourMinute, getTimedDragStart, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
 import { calendarEventTypeForTask, getCalendarEventsForDay, getNowZones } from '../TodayView/todayCalendarBridge';
 import { formatDateHeader } from '../TodayView/todayDateUtils';
+import { useCalendarTaskPlacement } from '../TodayView/useCalendarTaskPlacement';
 import { DayNotesPanel } from './DayNotesPanel';
 
 const buttonStyle: React.CSSProperties = {
@@ -55,6 +57,8 @@ export function FocusView() {
   const { wakeUpHour, bedTimeHour } = hours;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bustCache, setBustCache] = useState(false);
+  const [quickAddSlot, setQuickAddSlot] = useState<CalendarQuickAddSlot | null>(null);
+  const [placedTaskDragPreview, setPlacedTaskDragPreview] = useState<PlacedTaskDragPreview | null>(null);
   useEffect(() => {
     if (!bustCache) return;
     const timer = setTimeout(() => setBustCache(false), 1000);
@@ -113,20 +117,29 @@ export function FocusView() {
     });
   }, [activeTasks, completedTasks, investments, pendingCompletes, today, user]);
 
+  const movableTasksById = useMemo(() => new Map(
+    placements.filter(({ completed }) => !completed).map(({ task }) => [task.id, task]),
+  ), [placements]);
+  const placementHandlers = useCalendarTaskPlacement(movableTasksById, wakeUpHour, bedTimeHour);
+
   const events = useMemo(() => markRoutineConflicts([
     ...calendarEvents,
-    ...placements.map(({ task, placement, completed, routine }) => ({
-      id: `task-${task.id}`,
-      title: task.title,
-      startHour: placement.startHour,
-      duration: placement.duration,
-      allDay: placement.allDay,
-      type: calendarEventTypeForTask(task),
-      placedTaskId: task.id,
-      completed,
-      ...(routine ? { routine: 'current' as const } : {}),
-    })),
-  ]), [calendarEvents, placements]);
+    ...placements.map(({ task, placement, completed, routine }) => {
+      const visiblePlacement = !completed && placedTaskDragPreview?.taskId === task.id
+        ? placedTaskDragPreview : placement;
+      return {
+        id: `task-${task.id}`,
+        title: task.title,
+        startHour: visiblePlacement.startHour,
+        duration: visiblePlacement.duration,
+        allDay: visiblePlacement.allDay,
+        type: calendarEventTypeForTask(task),
+        placedTaskId: task.id,
+        completed,
+        ...(routine ? { routine: 'current' as const } : {}),
+      };
+    }),
+  ]), [calendarEvents, placements, placedTaskDragPreview]);
 
   const nowTasks = placements.filter(({ placement, completed }) => {
     if (completed || placement.allDay) return false;
@@ -148,6 +161,18 @@ export function FocusView() {
   const registerGrid = useCallback((_day: string, grid: HTMLDivElement | null) => {
     gridRef.current = grid;
   }, []);
+  const computeTimedDragPlacement = useCallback(
+    (_clientX: number, clientY: number, _prevDateKey: string, duration: number, insideOnly = false) => {
+      const startHour = getTimedDragStart(gridRef.current, clientY, duration, wakeUpHour, bedTimeHour, insideOnly);
+      return startHour === null ? null : { dateKey: today, startHour };
+    },
+    [today, wakeUpHour, bedTimeHour],
+  );
+  const computeTimedDragPlacementIfInside = useCallback(
+    (clientX: number, clientY: number, prevDateKey: string, duration: number) =>
+      computeTimedDragPlacement(clientX, clientY, prevDateKey, duration, true),
+    [computeTimedDragPlacement],
+  );
   useEffect(() => {
     if (isMobile) return;
     const scroll = scrollRef.current;
@@ -272,9 +297,18 @@ export function FocusView() {
             compact={isMobile}
             stickyHeaderTop={isMobile ? undefined : 0}
             isToday
-            readOnly
+            showEmptyAllDayRow
             registerDayGrid={registerGrid}
             onTaskComplete={completeFromToday}
+            {...placementHandlers}
+            computeTimedDragPlacement={computeTimedDragPlacement}
+            computeTimedDragPlacementIfInside={computeTimedDragPlacementIfInside}
+            computeAllDayDragDateKey={() => today}
+            onPlacedTaskDragPreviewChange={setPlacedTaskDragPreview}
+            activePlacedDragTaskId={placedTaskDragPreview?.taskId ?? null}
+            quickAddSlot={quickAddSlot}
+            onQuickAddSlotChange={setQuickAddSlot}
+            quickAddInsideColumn
           />
         </div>
       </section>

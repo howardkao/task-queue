@@ -8,7 +8,8 @@ import {
   hslAlpha,
   normalizeFeedColorId,
 } from '../../theme/calendarFeedPalette';
-import type { CalEvent, PlacedTaskDragPreview } from './dayCalendarTypes';
+import type { CalEvent, CalendarQuickAddSlot, PlacedTaskDragPreview } from './dayCalendarTypes';
+import { CalendarQuickAdd } from './CalendarQuickAdd';
 import { DayCalendarEventModal } from './DayCalendarEventModal';
 import { ALL_DAY_ROW_HEIGHT, PX_PER_HOUR, SLOT_HEIGHT, SNAP, PLACED_TASK_PRE_DRAG_MOVE_PX } from './dayCalendarConstants';
 import {
@@ -116,6 +117,7 @@ interface DayCalendarProps {
   dateKey: string;
   events: CalEvent[];
   readOnly?: boolean;
+  showEmptyAllDayRow?: boolean;
   onTaskComplete?: (id: string) => void;
   maxAllDayCount?: number;
   /** Measured pixel height all columns should use for the all-day section. */
@@ -151,6 +153,10 @@ interface DayCalendarProps {
   onTaskAllDayMove?: (taskId: string, dateKey: string) => void;
   onTaskResize?: (taskId: string, duration: number) => void;
   onTaskRemove?: (taskId: string) => void;
+  quickAddSlot?: CalendarQuickAddSlot | null;
+  onQuickAddSlotChange?: (slot: CalendarQuickAddSlot | null) => void;
+  quickAddInsideColumn?: boolean;
+  quickAddForFamily?: boolean;
   /** Hours for sidebar→calendar drag preview and drop clamping; defaults to 2 when unset. */
   sidebarDropDurationHoursRef?: MutableRefObject<number>;
   /** When set, the date header sticks this many px below the top of the scrolling calendar pane. */
@@ -161,6 +167,7 @@ export function DayCalendar({
   date, dateKey, events, maxAllDayCount = 0, allDayHeight, allDayLayoutSyncKey, onAllDayHeightMeasured,
   startHour = 7, endHour = 22, compact = false, stickyHeaderTop,
   showLabels = true, isToday = false, readOnly = false, onTaskComplete,
+  showEmptyAllDayRow = readOnly,
   registerDayGrid,
   onPlacedTaskInList,
   computeTimedDragPlacement,
@@ -169,11 +176,14 @@ export function DayCalendar({
   onPlacedTaskDragPreviewChange,
   activePlacedDragTaskId = null,
   onTaskDrop, onTaskMove, onTaskAllDayMove, onTaskResize, onTaskRemove,
+  quickAddSlot, onQuickAddSlotChange, quickAddInsideColumn = false, quickAddForFamily = false,
   sidebarDropDurationHoursRef,
 }: DayCalendarProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const allDaySectionRef = useRef<HTMLDivElement | null>(null);
   const [dragOverHour, setDragOverHour] = useState<number | null>(null);
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
+  const slotPressRef = useRef<{ anchor: HTMLButtonElement; pointerId: number; x: number; y: number; released: boolean } | null>(null);
   const [now, setNow] = useState(new Date());
   const [selectedEvent, setSelectedEvent] = useState<CalEvent | null>(null);
   const [openTimedOverflow, setOpenTimedOverflow] = useState<'before' | 'after' | null>(null);
@@ -252,6 +262,8 @@ export function DayCalendar({
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('task-id')) return;
+    slotPressRef.current = null;
+    setHoveredSlot(null);
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     const duration = dropDurationHours();
@@ -266,6 +278,7 @@ export function DayCalendar({
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    slotPressRef.current = null;
     setDragOverHour(null);
     const taskId = e.dataTransfer.getData('task-id');
     if (!taskId || !onTaskDrop) return;
@@ -382,9 +395,9 @@ export function DayCalendar({
       const cancelled = pe.type === 'pointercancel';
       if (!dragStarted) {
         // A cancelled touch means the browser took the gesture (scrolling); it is not a tap.
-        if (!cancelled && dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ) {
+        if (!cancelled && dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ && pr.onPlacedTaskInList) {
           if (isTouch) swallowNextClick();
-          pr.onPlacedTaskInList?.(taskId);
+          pr.onPlacedTaskInList(taskId);
         }
       } else {
         const p = lastPreviewDuringDragRef.current;
@@ -475,16 +488,17 @@ export function DayCalendar({
       const pr = propsRef.current;
       const dx = pe.clientX - startX;
       const dy = pe.clientY - startY;
+      const cancelled = pe.type === 'pointercancel';
       if (!dragStarted) {
-        if (dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ) {
+        if (!cancelled && dx * dx + dy * dy <= PRE_DRAG_THRESHOLD_SQ && pr.onPlacedTaskInList) {
           if (e.pointerType === 'touch') swallowNextClick();
-          pr.onPlacedTaskInList?.(taskId);
+          pr.onPlacedTaskInList(taskId);
         }
       } else {
         const p = lastPreviewDuringDragRef.current;
         lastPreviewDuringDragRef.current = null;
         pr.onPlacedTaskDragPreviewChange?.(null);
-        if (!p) return;
+        if (cancelled || !p) return;
         if (p.allDay) {
           if (ev.placedTaskId && p.dateKey !== pr.dateKey) pr.onTaskAllDayMove?.(p.taskId, p.dateKey);
           return;
@@ -684,7 +698,7 @@ export function DayCalendar({
       fontSize: '11px',
       color: '#1D212B',
     };
-    if (isPlacedTaskEventType(event.type) && (readOnly || event.completed)) {
+    if (isPlacedTaskEventType(event.type) && (readOnly || event.completed || !onPlacedTaskInList)) {
       return (
         <div key={event.id} style={{ ...style, display: 'flex', alignItems: 'center', gap: '6px' }}>
           {completionCircle(event)}
@@ -727,7 +741,7 @@ export function DayCalendar({
         {date}
       </div>
 
-      {(readOnly || maxAllDayCount > 0) && (
+      {(showEmptyAllDayRow || maxAllDayCount > 0) && (
         <div
           ref={allDaySectionRef}
           onDragOver={readOnly ? undefined : (ev) => {
@@ -747,7 +761,7 @@ export function DayCalendar({
           display: 'flex',
           flexDirection: 'column',
           gap: '2px',
-          ...(readOnly ? { minHeight: '18px' } : {}),
+          ...(showEmptyAllDayRow ? { minHeight: '18px' } : {}),
           ...(allDayHeight != null ? { height: `${allDayHeight}px` } : {}),
         }}
         >
@@ -838,6 +852,15 @@ export function DayCalendar({
       >
         {slots.map((time) => {
           const isHour = time % 1 === 0;
+          const slotStyle: React.CSSProperties = {
+            flex: 1,
+            boxSizing: 'border-box',
+            borderTop: isHour ? '1px dashed #E7E3DF' : 'none',
+          };
+          const draftHere = quickAddSlot?.dateKey === dateKey && quickAddSlot.startHour === time;
+          const showHover = hoveredSlot === time && !draftHere
+            && !interacting && !activePlacedDragTaskId && dragOverHour === null;
+          const slotLabel = formatHourMinute(time).replace(':00', '');
           return (
             <div key={time} style={{ display: 'flex', height: `${SLOT_HEIGHT}px` }}>
               {showLabels && (
@@ -857,11 +880,68 @@ export function DayCalendar({
                   )}
                 </div>
               )}
-              <div style={{
-                flex: 1,
-                boxSizing: 'border-box',
-                borderTop: isHour ? '1px dashed #E7E3DF' : 'none',
-              }} />
+              {onQuickAddSlotChange ? (
+                // Only these buttons start drafts. Cards and controls are layered above them.
+                <button
+                  type="button"
+                  aria-label={`New task at ${slotLabel}, ${date}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={draftHere}
+                  tabIndex={timedEvents.some((event) => (
+                    event.startHour < time + 0.5 && event.startHour + event.duration > time
+                  )) ? -1 : undefined}
+                  style={{
+                    ...slotStyle, position: 'relative', zIndex: 1, padding: '0 6px',
+                    borderRadius: 0, outlineOffset: '-2px', textAlign: 'left',
+                    whiteSpace: 'nowrap', overflow: 'hidden',
+                    background: showHover ? 'rgba(234,102,87,0.08)' : 'transparent',
+                    color: '#8E2F26', font: 'inherit', fontSize: '11px', cursor: 'pointer',
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.isPrimary && event.button === 0) {
+                      slotPressRef.current = {
+                        anchor: event.currentTarget, pointerId: event.pointerId,
+                        x: event.clientX, y: event.clientY, released: false,
+                      };
+                    }
+                  }}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== 'touch' && event.buttons === 0) setHoveredSlot(time);
+                  }}
+                  onPointerMove={(event) => {
+                    const press = slotPressRef.current;
+                    if (event.isPrimary && event.pointerType !== 'touch' && event.buttons === 0) setHoveredSlot(time);
+                    if (press?.pointerId === event.pointerId && (
+                      (event.clientX - press.x) ** 2 + (event.clientY - press.y) ** 2 > PRE_DRAG_THRESHOLD_SQ
+                    )) {
+                      slotPressRef.current = null;
+                    }
+                  }}
+                  onPointerUp={(event) => {
+                    const press = slotPressRef.current;
+                    if (press?.pointerId !== event.pointerId || press.anchor !== event.currentTarget) return;
+                    if ((event.clientX - press.x) ** 2 + (event.clientY - press.y) ** 2 <= PRE_DRAG_THRESHOLD_SQ) {
+                      // Touch can emit pointerleave before the resulting click.
+                      press.released = true;
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    if (!slotPressRef.current?.released) slotPressRef.current = null;
+                    setHoveredSlot(null);
+                  }}
+                  onPointerCancel={() => { slotPressRef.current = null; }}
+                  onClick={(event) => {
+                    const press = slotPressRef.current;
+                    slotPressRef.current = null;
+                    // Keyboard activation has no pointer press. Pointer clicks must start
+                    // on this slot and stay within the tap threshold.
+                    if (event.detail !== 0 && (!press?.released || press.anchor !== event.currentTarget)) return;
+                    if (!draftHere) onQuickAddSlotChange({ dateKey, startHour: time, anchor: event.currentTarget });
+                  }}
+                >
+                  {showHover ? `+ ${slotLabel}` : ''}
+                </button>
+              ) : <div style={slotStyle} />}
             </div>
           );
         })}
@@ -916,6 +996,18 @@ export function DayCalendar({
               );
             })}
           </div>
+        )}
+
+        {onQuickAddSlotChange && quickAddSlot?.dateKey === dateKey && (
+          <CalendarQuickAdd
+            key={quickAddSlot.startHour}
+            slot={quickAddSlot}
+            draftTop={(quickAddSlot.startHour - startHour) * PX_PER_HOUR}
+            columnInset={timeColWidth}
+            insideColumn={quickAddInsideColumn}
+            forFamily={quickAddForFamily}
+            onSlotChange={onQuickAddSlotChange}
+          />
         )}
 
         {isToday && currentHour >= startHour && currentHour <= endHour && (

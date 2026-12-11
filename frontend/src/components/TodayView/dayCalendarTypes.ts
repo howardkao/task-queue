@@ -38,3 +38,9 @@ export interface CalEvent {
   /** Title of a calendar event this routine occurrence overlaps. */
   conflictWith?: string;
 }
+
+export interface CalendarQuickAddSlot {
+  dateKey: string;
+  startHour: number;
+  anchor: HTMLButtonElement;
+}
