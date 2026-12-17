@@ -247,7 +247,7 @@ export function FocusView() {
             </div>
           )}
           <div style={{ display: 'grid', gap: focusSize.contentGap }}>
-            {nowTasks.length === 0 && (
+            {current && nowTasks.length === 0 && (
               <div style={{ fontSize: focusSize.emptyText }}>Nothing planned for this block.</div>
             )}
             {nowTasks.map(({ task, placement, routine }) => {
