@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task Queue visual language</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1200px; min-height: 1000px; box-sizing: border-box; padding: 48px; background: #F4F3EF; color: #1A1D24; font-family: 'DM Sans', system-ui, sans-serif; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 34px; font-weight: 700">One look per kind of thing</h1>
+<p style="margin: 0; font-size: 16px; color: #4A5060; max-width: 820px">Today every object is warm gray on warm white, and coral means six different things. These four rules give each kind of thing its own look, so the eye can sort the screen before reading it.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+
+<section style="background: #fff; border: 1px solid #E3E0D9; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; font-weight: 700; color: #676D7C">1 · Depth shows ownership</div>
+<div style="font-size: 18px; font-weight: 700">Background, fixed blocks, your cards</div>
+<div style="position: relative; height: 200px; background: #fff; border: 1px solid #ECE9E3; border-radius: 8px; overflow: hidden">
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 120px; background: #E8EFFB"><span style="position: absolute; right: 8px; top: 4px; font-size: 11px; font-weight: 600; color: #2C5AA0">Analytical (zone)</span></div>
+<div style="position: absolute; left: 0; right: 0; top: 120px; height: 80px; background: #F6EEE0"><span style="position: absolute; right: 8px; top: 4px; font-size: 11px; font-weight: 600; color: #7A5216">House chores (zone)</span></div>
+<div style="position: absolute; left: 10px; width: 250px; top: 18px; height: 80px; box-sizing: border-box; background: #fff; border: 1.5px solid #D9534A; border-radius: 8px; box-shadow: 0 1px 3px rgba(26,29,36,0.14); padding: 6px 10px; display: flex; gap: 8px"><span style="font-size: 13px; font-weight: 600; flex: 1">least prepared questions</span><span style="color: #D9534A; font-size: 12px">★</span></div>
+<div style="position: absolute; left: 10px; width: 250px; top: 128px; height: 48px; box-sizing: border-box; background: #E4E8EF; border: 1px solid #C6CEDB; border-radius: 6px; padding: 4px 10px"><div style="font-size: 13px; font-weight: 600; color: #1F2A3C">Hanwen shuttle pickup</div><div style="font-size: 11px; color: #4A5568">2:45 – 3:15 PM</div></div>
+</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 14px; color: #4A5060; display: flex; flex-direction: column; gap: 4px">
+<li><b style="color: #1A1D24">Zones</b> are full-width tinted bands, no border. The current one is darker and says NOW.</li>
+<li><b style="color: #1A1D24">Calendar events</b> are slate blocks: solid, fixed, nothing to tick off. Free events are dashed.</li>
+<li><b style="color: #1A1D24">Your tasks</b> are white cards with a shadow: they sit on top because they are yours to move. Vital ones get a coral edge and star.</li>
+</ul>
+</section>
+
+<section style="background: #fff; border: 1px solid #E3E0D9; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; font-weight: 700; color: #676D7C">2 · Each color has one job</div>
+<div style="font-size: 18px; font-weight: 700">Coral means vital, and nothing else</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 40px; height: 28px; border-radius: 6px; background: #D9534A; flex-shrink: 0"></span><span style="font-size: 14px"><b>Coral</b> · vital tasks, the Vital choice. Was also tabs, Add task, investment names, Delete, links.</span></div>
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 40px; height: 28px; border-radius: 6px; background: #1A1D24; flex-shrink: 0"></span><span style="font-size: 14px"><b>Ink</b> · where you are and the main action: active tab, Add task, Complete, Submit, the now line.</span></div>
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 40px; height: 28px; border-radius: 6px; background: #9A5B00; flex-shrink: 0"></span><span style="font-size: 14px"><b>Amber text</b> · due dates.</span></div>
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 40px; height: 28px; border-radius: 6px; background: #B42318; flex-shrink: 0"></span><span style="font-size: 14px"><b>Red text, with the word</b> · overdue. Never color alone.</span></div>
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 40px; height: 28px; border-radius: 6px; background: #E4E8EF; border: 1px solid #C6CEDB; box-sizing: border-box; flex-shrink: 0"></span><span style="font-size: 14px"><b>Slate</b> · fixed commitments from your calendars (feed colors still work).</span></div>
+<div style="display: flex; gap: 4px; align-items: center"><span style="width: 18px; height: 28px; border-radius: 4px; background: #E8EFFB"></span><span style="width: 18px; height: 28px; border-radius: 4px; background: #E5F3EA"></span><span style="width: 18px; height: 28px; border-radius: 4px; background: #F6EEE0"></span><span style="width: 18px; height: 28px; border-radius: 4px; background: #EFEAF9"></span><span style="font-size: 14px; margin-left: 8px"><b>Pastel tints</b> · zones only, one per kind of time.</span></div>
+</div>
+</section>
+
+<section style="background: #fff; border: 1px solid #E3E0D9; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 13px; font-weight: 700; color: #676D7C">3 · Four text sizes that are actually different</div>
+<div style="font-size: 26px; font-weight: 700; line-height: 1.15">Analytical until 2:00 PM <span style="font-size: 12px; font-weight: 500; color: #676D7C">26 / bold · the Now card, page titles at 22</span></div>
+<div style="font-size: 15px; font-weight: 700">Find a new job <span style="font-size: 12px; font-weight: 500; color: #676D7C">15 / bold · days, sections, investment names</span></div>
+<div style="font-size: 14.5px; font-weight: 500">review job listings <span style="font-size: 12px; color: #676D7C">14.5 / medium · task titles</span></div>
+<div style="font-size: 12px; color: #9A5B00; font-weight: 600">Sun, Dec 20 · 3:03 PM <span style="color: #676D7C; font-weight: 400">12 · metadata, never lighter than #676D7C</span></div>
+<p style="margin: 0; font-size: 13.5px; color: #4A5060">Today most text sits between 11 and 14 px in similar weights, and section headers are 10 px gray capitals, the quietest thing on the screen.</p>
+</section>
+
+<section style="background: #fff; border: 1px solid #E3E0D9; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 13px; font-weight: 700; color: #676D7C">4 · Content first, actions quiet</div>
+<div style="font-size: 18px; font-weight: 700">One solid button per decision</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+<span style="background: #1A1D24; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700">Complete</span>
+<span style="color: #4A5060; padding: 8px 10px; font-size: 13px; font-weight: 600">Icebox</span>
+<span style="color: #676D7C; padding: 8px 10px; font-size: 13px; font-weight: 600">Delete</span>
+<span style="flex: 1"></span>
+<span style="border: 1px solid #D3CFC6; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600">Close</span>
+</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 14px; color: #4A5060; display: flex; flex-direction: column; gap: 4px">
+<li>Surfaces are white on a slightly darker paper, so cards read as cards.</li>
+<li>Destructive actions are gray text and turn red on hover.</li>
+<li>Tasks already on the calendar keep a full-strength title on a light slate tint, echoing calendar blocks, with their time in the meta line.</li>
+</ul>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
