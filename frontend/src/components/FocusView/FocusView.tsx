@@ -357,6 +357,7 @@ export function FocusView() {
         )}
         <div ref={scrollRef} style={{ overflow: isMobile ? undefined : 'auto', minHeight: 0 }}>
           <DayCalendar
+            whiteCard
             date={formatDateHeader(now, true)}
             dateKey={today}
             events={events}
