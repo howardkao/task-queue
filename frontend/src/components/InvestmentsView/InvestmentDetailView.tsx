@@ -1,3 +1,4 @@
+import { colors, radius, typeSize } from '../../theme/tokens';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useInvestment, useUpdateInvestment, useSetInvestmentStatus, useDeleteInvestment } from '../../hooks/useInvestments';
 import { useInitiatives, useCreateInitiative } from '../../hooks/useInitiatives';
@@ -216,18 +217,18 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
 
   if (isLoading || !investment) {
     return (
-      <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto' }}>
-        <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>Loading...</div>
+      <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto', background: colors.paper, color: colors.ink, '--slice-red': colors.red } as React.CSSProperties}>
+        <div style={{ textAlign: 'center', padding: '40px', color: colors.ink3 }}>Loading...</div>
       </div>
     );
   }
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto' }}>
-      <div style={{ fontSize: '14px', color: '#6b7280', marginBottom: '6px' }}>
+    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto', background: colors.paper, color: colors.ink, '--slice-red': colors.red } as React.CSSProperties}>
+      <div style={{ fontSize: typeSize.body, color: colors.ink3, marginBottom: '6px' }}>
         <span
           onClick={onBack}
-          style={{ color: '#EA6657', cursor: 'pointer', fontWeight: 600 }}
+          style={{ color: colors.ink, cursor: 'pointer', fontWeight: 600 }}
         >
           ← Investments
         </span>
@@ -243,13 +244,13 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
           placeholder="Investment name"
           style={nameInputStyle}
         />
-        <span style={{ fontSize: '13px', color: '#6b7280' }}>
+        <span style={{ fontSize: typeSize.body, color: colors.ink3 }}>
           {investment.status === 'active' ? 'Active' : 'On Hold'}
         </span>
         <button type="button" onClick={() => setStatus.mutate({ id: investmentId, status: investment.status === 'active' ? 'on_hold' : 'active' })} style={btnSmStyle}>
           {investment.status === 'active' ? 'Put on Hold' : 'Reactivate'}
         </button>
-        <label style={{ fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+        <label style={{ fontSize: typeSize.body, display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
           <input
             type="checkbox"
             checked={investment.familyVisible}
@@ -258,14 +259,14 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
           Shared with family
         </label>
         {!confirmingDelete ? (
-          <button type="button" onClick={() => setConfirmingDelete(true)} style={{ ...btnSmStyle, color: '#DC2828' }}>
+          <button type="button" onClick={() => setConfirmingDelete(true)} className="hover:text-[var(--slice-red)]!" style={{ ...btnSmStyle, color: colors.ink3, borderColor: 'transparent', background: 'transparent' }}>
             Delete
           </button>
         ) : (
           <button
             type="button"
             onClick={() => deleteInvestment.mutate(investmentId, { onSuccess: onBack })}
-            style={{ ...btnSmStyle, background: '#DC2828', color: '#fff', borderColor: '#DC2828' }}
+            style={{ ...btnSmStyle, background: colors.red, color: colors.surface, borderColor: colors.red }}
           >
             Confirm Delete
           </button>
@@ -286,7 +287,7 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
               <h3 style={sectionHeader}>Initiatives</h3>
               {!showInitInput && (
-                <button onClick={() => setShowInitInput(true)} style={{ ...btnSmStyle, fontSize: '11px', padding: '2px 8px' }}>+</button>
+                <button onClick={() => setShowInitInput(true)} aria-label="Add initiative" style={{ ...btnSmStyle, fontSize: typeSize.calendarMeta, padding: '2px 8px' }}>+</button>
               )}
             </div>
             {showInitInput && (
@@ -298,18 +299,18 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
                   onKeyDown={e => e.key === 'Enter' && handleAddInitiative()}
                   placeholder="Initiative name..."
                   autoFocus
-                  style={{ ...nameInputStyle, fontSize: '13px', padding: '6px 10px' }}
+                  style={{ ...nameInputStyle, fontSize: typeSize.body, padding: '6px 10px' }}
                 />
                 <button onClick={handleAddInitiative} style={btnSmStyle}>Add</button>
-                <button onClick={() => { setShowInitInput(false); setNewInitName(''); }} style={{ ...btnSmStyle, color: '#DC2828' }}>Cancel</button>
+                <button onClick={() => { setShowInitInput(false); setNewInitName(''); }} style={{ ...btnSmStyle, color: colors.red }}>Cancel</button>
               </div>
             )}
             {initiatives.length === 0 && !showInitInput && (
-              <div style={{ color: '#9ca3af', fontSize: '13px', fontStyle: 'italic' }}>No initiatives yet.</div>
+              <div style={{ color: colors.ink3, fontSize: typeSize.body, fontStyle: 'italic' }}>No initiatives yet.</div>
             )}
             {initiatives.map(init => (
               <div key={init.id} style={initRowStyle}>
-                <span style={{ fontSize: '13px', fontWeight: 500 }}>{init.name}</span>
+                <span style={{ fontSize: typeSize.body, fontWeight: 500 }}>{init.name}</span>
               </div>
             ))}
           </div>
@@ -324,7 +325,7 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
               onChange={e => setNewTaskTitle(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleAddTask()}
               placeholder="+ Add task..."
-              style={{ flex: 1, padding: '8px 10px', border: '1px solid #E7E3DF', borderRadius: '10px', fontSize: '13px', fontFamily: 'inherit', outline: 'none' }}
+              style={{ flex: 1, padding: '8px 10px', border: `1px solid ${colors.controlBorder}`, borderRadius: radius.button, fontSize: typeSize.body, fontFamily: 'inherit', background: colors.surface, color: colors.ink }}
             />
           </div>
 
@@ -438,7 +439,7 @@ export function InvestmentDetailView({ investmentId, onBack }: InvestmentDetailV
           <div>
             <h4 style={railSectionHeader}>Other ({otherTasks.length})</h4>
             {otherTasks.length === 0 && (
-              <div style={{ color: '#9ca3af', fontSize: '13px', fontStyle: 'italic', padding: '8px 0' }}>No tasks.</div>
+              <div style={{ color: colors.ink3, fontSize: typeSize.body, fontStyle: 'italic', padding: '8px 0' }}>No tasks.</div>
             )}
             {otherTasks.map(task => (
               <TaskRow
@@ -565,13 +566,12 @@ function TaskRow({
 
 const nameInputStyle: React.CSSProperties = {
   flex: 1,
-  fontSize: '18px',
+  fontSize: typeSize.display,
   fontWeight: 600,
-  color: '#1D212B',
+  color: colors.ink,
   border: 'none',
   borderBottom: '2px solid transparent',
   background: 'transparent',
-  outline: 'none',
   padding: '4px 0',
   fontFamily: 'inherit',
   minWidth: '200px',
@@ -581,86 +581,81 @@ const editorStyle: React.CSSProperties = {
   width: '100%',
   minHeight: '260px',
   padding: '16px 18px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '16px',
-  fontSize: '14px',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.card,
+  fontSize: typeSize.body,
   fontFamily: "'DM Sans', monospace",
   lineHeight: 1.7,
-  color: '#1D212B',
-  background: '#FBFAF9',
+  color: colors.ink,
+  background: colors.surface,
   resize: 'vertical',
-  outline: 'none',
   boxSizing: 'border-box',
 };
 
 const btnSmStyle: React.CSSProperties = {
   padding: '4px 12px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
-  background: '#F2F0ED',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.button,
+  background: colors.surface,
   cursor: 'pointer',
-  fontSize: '12px',
+  fontSize: typeSize.meta,
   fontWeight: 600,
-  color: '#1D212B',
+  color: colors.ink,
   fontFamily: 'inherit',
 };
 
 const sectionHeader: React.CSSProperties = {
-  fontSize: '12px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-  color: '#6b7280',
-  fontWeight: 500,
+  fontSize: typeSize.section,
+  color: colors.ink,
+  fontWeight: 700,
   margin: 0,
 };
 
 const railSectionHeader: React.CSSProperties = {
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  color: '#6b7280',
-  fontWeight: 500,
+  fontSize: typeSize.group,
+  color: colors.ink,
+  fontWeight: 700,
   marginBottom: '6px',
 };
 
 const initRowStyle: React.CSSProperties = {
   padding: '8px 12px',
-  background: '#fff',
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
+  background: colors.surface,
+  border: `1px solid ${colors.line}`,
+  borderRadius: radius.button,
   marginBottom: '6px',
 };
 
 const taskRowStyle: React.CSSProperties = {
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
-  background: '#fff',
+  border: `1px solid ${colors.line}`,
+  borderRadius: radius.button,
+  background: colors.surface,
   marginBottom: '6px',
 };
 
 const taskTitleStyle: React.CSSProperties = {
   padding: '10px 12px',
-  fontSize: '13px',
+  fontSize: typeSize.body,
   fontWeight: 500,
-  color: '#1D212B',
+  color: colors.ink,
   cursor: 'pointer',
 };
 
 const dropIndicatorLine: React.CSSProperties = {
   height: '3px',
-  background: '#EA6657',
+  background: colors.ink,
   borderRadius: '2px',
   margin: '2px 0',
 };
 
 const railImportanceBtnStyle: React.CSSProperties = {
   padding: '4px 10px',
-  border: '1px solid #D4CFC9',
-  borderRadius: '999px',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.pill,
   background: 'transparent',
   cursor: 'pointer',
-  fontSize: '12px',
+  fontSize: typeSize.meta,
   fontWeight: 600,
-  color: '#5c6470',
+  color: colors.ink2,
   fontFamily: 'inherit',
 };

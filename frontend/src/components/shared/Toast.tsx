@@ -1,3 +1,4 @@
+import { colors, radius, shadow, typeSize } from '../../theme/tokens';
 import { useState, useCallback, createContext, useContext } from 'react';
 
 interface ToastAction {
@@ -50,15 +51,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={toast.id}
             style={{
               padding: '12px 18px',
-              borderRadius: '12px',
-              fontSize: '13px',
+              borderRadius: radius.card,
+              fontSize: typeSize.body,
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
               gap: '14px',
-              color: '#fff',
-              background: toast.type === 'error' ? '#E14747' : toast.action ? '#1D212B' : '#4ade80',
-              boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+              color: colors.surface,
+              background: toast.type === 'error' ? colors.red : colors.ink,
+              boxShadow: shadow.card,
               animation: 'slideIn 0.2s ease',
               maxWidth: '320px',
             }}
@@ -72,8 +73,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   toast.action?.onClick();
                 }}
                 style={{
-                  border: 'none', padding: 0, background: 'transparent', color: '#F7B0A8',
-                  font: 'inherit', cursor: 'pointer',
+                  border: 'none', padding: 0, background: 'transparent', color: colors.surface,
+                  font: 'inherit', cursor: 'pointer', textDecoration: 'underline',
                 }}
               >
                 {toast.action.label}

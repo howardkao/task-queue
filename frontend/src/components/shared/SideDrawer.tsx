@@ -1,3 +1,4 @@
+import { colors } from '../../theme/tokens';
 import type { ReactNode, RefObject } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -31,12 +32,13 @@ export function SideDrawer({ open, onClose, title, children, scrollBodyRef }: Si
           "z-50 flex flex-col overflow-hidden",
           "animate-in slide-in-from-right duration-300"
         )}
+        style={{ background: colors.paper, borderColor: colors.line }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-2.5 border-b border-border">
+        <div style={{ background: colors.surface, borderColor: colors.line }} className="flex items-center justify-between px-5 py-2.5 border-b border-border">
           <h2
             id="drawer-title"
             className="text-[13px] font-semibold text-foreground tracking-wide uppercase"

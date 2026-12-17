@@ -1,3 +1,5 @@
+import { colors, editorTheme } from '../../theme/tokens';
+import type { CSSProperties } from 'react';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -74,6 +76,7 @@ export function TaskSharingStateModal({
       onClick={onClose}
     >
       <div
+        style={editorTheme as CSSProperties}
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-sharing-modal-title"
@@ -115,7 +118,7 @@ export function TaskSharingStateModal({
                 checked={task.excludeFromFamily === true}
                 onChange={(e) => handleExcludeToggle(e.target.checked)}
                 disabled={updateTask.isPending}
-                className="rounded border-input"
+                className="rounded border-input" style={{ accentColor: colors.ink }}
               />
               <span className="font-medium">Don&apos;t share with family</span>
             </label>
@@ -166,7 +169,7 @@ export function TaskSharingStateModal({
               onClick={onClose}
               className={cn(
                 'w-full h-9 rounded-md text-[13px] font-medium',
-                'bg-secondary text-foreground hover:bg-secondary/80',
+                'bg-primary text-primary-foreground hover:opacity-90',
               )}
             >
               Done

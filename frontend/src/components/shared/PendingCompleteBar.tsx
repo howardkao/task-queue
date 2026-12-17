@@ -1,3 +1,4 @@
+import { colors, radius, shadow, typeSize } from '../../theme/tokens';
 import { useEffect } from 'react';
 import { flushPendingCompletes, undoComplete, usePendingCompletes, useUndoableCompletes } from '../../lib/pendingComplete';
 
@@ -38,12 +39,12 @@ export function PendingCompleteBar() {
         width: 'max-content',
         maxWidth: 'calc(100vw - 24px)',
         padding: '6px 6px 6px 16px',
-        borderRadius: '12px',
-        background: '#1D212B',
-        color: '#fff',
-        fontSize: '14px',
+        borderRadius: radius.card,
+        background: colors.ink,
+        color: colors.surface,
+        fontSize: typeSize.body,
         fontFamily: "'DM Sans', sans-serif",
-        boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+        boxShadow: shadow.card,
       }}
     >
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
@@ -55,10 +56,10 @@ export function PendingCompleteBar() {
           minHeight: '40px',
           padding: '0 14px',
           border: 'none',
-          borderRadius: '8px',
-          background: 'rgba(255,255,255,0.16)',
-          color: '#fff',
-          fontSize: '14px',
+          borderRadius: radius.button,
+          background: colors.activeBadge,
+          color: colors.surface,
+          fontSize: typeSize.body,
           fontWeight: 700,
           fontFamily: 'inherit',
           cursor: 'pointer',

@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { colors, radius, typeSize, listSize, calendarSize } from '../../theme/tokens';
 import { useQueryClient } from '@tanstack/react-query';
 import { isTriaged } from '@task-queue/shared';
 import { applyInboxDecision, type InboxDecision } from '../../api/tasks';
 import { useCreateTask } from '../../hooks/useTasks';
 import { useInvestments } from '../../hooks/useInvestments';
 import { firestoreTimeToMs } from '../../lib/firestoreTime';
-import { cn } from '../../lib/utils';
 import type { Investment, Task } from '../../types';
-import { listCardInnerStyle, listCardStyle, listCardTitleStyle } from '../shared/listCardStyles';
 import { formatDateHeader } from '../TodayView/todayDateUtils';
 
 const actions = [
@@ -41,7 +41,9 @@ interface InboxViewProps {
 }
 
 const normalizeTitle = (title: string) => title.trim().toLowerCase();
-const controlClass = 'h-9 border border-[#E7E3DF] bg-white text-xs text-[#1D212B] disabled:opacity-45 sm:h-7';
+const controlClass = 'h-9 border disabled:opacity-45';
+const controlStyle = { background: colors.surface, color: colors.ink, borderColor: colors.controlBorder, borderRadius: radius.button, fontSize: listSize.controlText };
+const hoverVars = { '--slice-red': colors.red } as React.CSSProperties;
 const buttonClass = `${controlClass} px-2.5`;
 
 export function InboxView({ uid, tasks, meTasks, investments, loading, loadError }: InboxViewProps) {
@@ -129,8 +131,12 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
   const undecided = rows.length - decisions.length;
 
   return (
-    <div className="h-full overflow-auto bg-[#FBFAF9]">
+    <div className="h-full overflow-auto" style={{ ...hoverVars, background: colors.paper, color: colors.ink }}>
       <div className="mx-auto flex w-full max-w-[980px] flex-col gap-2.5 px-3 pt-[18px] pb-10 sm:px-5">
+        <div className="flex items-baseline gap-2.5">
+          <h1 style={{ fontSize: typeSize.display, fontWeight: 700 }}>Inbox</h1>
+          <span style={{ fontSize: typeSize.body, color: colors.ink3 }}>{rows.length} to decide</span>
+        </div>
         <form onSubmit={event => {
           event.preventDefault();
           const title = capture.trim();
@@ -146,21 +152,20 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
             placeholder="+ Add a task..."
             value={capture}
             onChange={event => setCapture(event.target.value)}
-            className="w-full rounded-lg border border-[#E7E3DF] bg-white px-3 py-2 text-base sm:text-[13px]"
+            className="w-full border px-3 py-2"
+            style={{ ...controlStyle, borderRadius: listSize.captureRadius, fontSize: listSize.inboxTitle }}
           />
         </form>
         {result && (
-          <div role="status" className={cn(
-            'rounded-lg border px-3 py-2 text-[13px]',
-            result.failed ? 'border-[#F3C9C4] bg-[#FDF1EF] text-[#B4443A]' : 'border-[#BFE0CB] bg-[#EAF5EE] text-[#1E5631]',
-          )}>
+          <div role="status" className="border px-3 py-2"
+            style={{ ...controlStyle, borderColor: colors.line, color: result.failed ? colors.red : colors.ink }}>
             {result.text}
           </div>
         )}
         {loadError ? (
-          <p role="alert" className="py-4 text-sm text-[#B4443A]">Couldn’t load the Inbox.</p>
+          <p role="alert" className="py-4" style={{ fontSize: typeSize.body, color: colors.red }}>Couldn’t load the Inbox.</p>
         ) : rows.length === 0 && (
-          <p className="py-4 text-sm text-gray-500">{loading ? 'Loading Inbox…' : 'Inbox is empty.'}</p>
+          <p className="py-4" style={{ fontSize: typeSize.body, color: colors.ink3 }}>{loading ? 'Loading Inbox…' : 'Inbox is empty.'}</p>
         )}
         <div className="grid gap-2.5">
           {rows.map(({ task, capturedAt }) => {
@@ -168,19 +173,16 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
             const duplicate = duplicates.get(normalizeTitle(task.title));
             return (
               <div key={task.id} role="group" aria-label={task.title} style={{
-                ...listCardStyle,
-                ...listCardInnerStyle,
-                marginBottom: 0,
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-                background: draft?.action === 'delete' || draft?.action === 'icebox' ? '#F9F7F6' : '#fff',
-              }}>
-                <div className="min-w-0 flex-[1_1_220px] wrap-break-word">
-                  <div style={listCardTitleStyle}>{task.title}</div>
-                  <div className="text-xs text-gray-500">
+                background: colors.surface,
+                border: `1px solid ${draft?.action === 'delete' ? colors.red : colors.line}`,
+                borderRadius: radius.card,
+                padding: listSize.inboxCardPadding, gap: listSize.inboxGap,
+              }} className="relative flex flex-wrap items-center">
+                <div className="min-w-0 basis-full wrap-break-word" style={{ paddingRight: listSize.trashReserve }}>
+                  <div style={{ fontSize: listSize.inboxTitle, fontWeight: 600 }}>{task.title}</div>
+                  <div style={{ fontSize: typeSize.calendarTitle, color: colors.ink3 }}>
                     Captured {capturedAt ? formatDateHeader(new Date(capturedAt), false) : 'on an unknown day'}
-                    {duplicate && <span className="text-[#B4443A]"> · Already in {duplicate}</span>}
+                    {duplicate && <span style={{ color: colors.red }}> · Already in {duplicate}</span>}
                     {task.inboxDeferCount > 0 && <> · left for next week {task.inboxDeferCount}× before</>}
                   </div>
                 </div>
@@ -194,13 +196,14 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
                         aria-pressed={selected}
                         disabled={submitting}
                         onClick={() => setDraft(task.id, { vital, action: null })}
-                        className={cn(
-                          buttonClass, 'rounded-full text-gray-600',
-                          draft?.action && 'opacity-45',
-                          selected && 'border-[#EA6657] bg-[#FDF1EF] text-[#B4443A]',
-                        )}
+                        className={buttonClass}
+                        style={{ ...controlStyle, fontWeight: 700, ...(selected ? {
+                          background: vital ? colors.coralSolid : colors.ink,
+                          borderColor: vital ? colors.coralSolid : colors.ink,
+                          color: colors.surface,
+                        } : {}) }}
                       >
-                        {vital ? 'Vital' : 'Other'}
+                        {vital ? <>{selected && <span aria-hidden="true">★ </span>}Vital</> : 'Other'}
                       </button>
                     );
                   })}
@@ -210,14 +213,15 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
                   value={draft?.investmentId ?? ''}
                   disabled={submitting}
                   onChange={event => setDraft(task.id, { investmentId: event.target.value, action: null })}
-                  className={cn(controlClass, 'max-w-full rounded-md px-1 sm:max-w-44', draft?.action && 'opacity-45')}
+                  className={`${controlClass} max-w-full px-1 sm:max-w-44`}
+                  style={controlStyle}
                 >
                   <option value="">+ Investment</option>
                   {investments.map(investment => (
                     <option key={investment.id} value={investment.id}>{investment.name}</option>
                   ))}
                 </select>
-                <div className="ml-auto flex gap-1">
+                <div className="flex gap-1">
                   {actions.map(({ action, label }) => {
                     const selected = draft?.action === action;
                     const deleteDenied = action === 'delete' && task.ownerUid !== uid;
@@ -229,19 +233,25 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
                         title={deleteDenied ? 'Only the task owner can delete it' : undefined}
                         disabled={submitting || deleteDenied}
                         onClick={() => setDraft(task.id, { action: selected ? null : action })}
-                        className={cn(
-                          buttonClass, 'rounded-md',
-                          selected && (action === 'delete'
-                            ? 'border-[#DC2828] bg-[#FDF1EF] text-[#B4443A]'
-                            : 'border-[#1D212B] bg-[#F2F0ED]'),
-                        )}
+                        aria-label={action === 'delete' ? 'Delete task' : undefined}
+                        className={action === 'delete'
+                          ? 'absolute inline-flex items-center justify-center disabled:opacity-45 hover:text-[var(--slice-red)]!'
+                          : buttonClass}
+                        style={action === 'delete' ? {
+                          right: listSize.inboxInsetX, top: listSize.inboxInsetY,
+                          width: calendarSize.toolbarWidth, height: calendarSize.toolbarHeight,
+                          borderRadius: radius.button, color: selected ? colors.red : colors.ink3,
+                          background: selected ? colors.quietHover : 'transparent',
+                        } : { ...controlStyle, fontWeight: 700, ...(selected ? {
+                          background: colors.ink, color: colors.surface, borderColor: colors.ink,
+                        } : {}) }}
                       >
-                        {label}
+                        {action === 'delete' ? <Trash2 size={calendarSize.toolbarIcon} aria-hidden="true" /> : label}
                       </button>
                     );
                   })}
                 </div>
-                {draft?.error && <p role="alert" className="basis-full text-xs text-[#B4443A]">{draft.error}</p>}
+                {draft?.error && <p role="alert" className="basis-full" style={{ fontSize: typeSize.meta, color: colors.red }}>{draft.error}</p>}
               </div>
             );
           })}
@@ -251,11 +261,15 @@ export function InboxView({ uid, tasks, meTasks, investments, loading, loadError
             type="button"
             onClick={submit}
             disabled={submitting || decisions.length === 0}
-            className="rounded-lg bg-[#EA6657] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50"
+            className="px-4 py-2"
+            style={{ borderRadius: radius.button, fontSize: typeSize.body, fontWeight: 700,
+              background: submitting || decisions.length === 0 ? colors.segmentedTrack : colors.ink,
+              color: submitting || decisions.length === 0 ? colors.ink2 : colors.surface,
+            }}
           >
             {submitting ? 'Submitting…' : `Submit ${decisions.length} ${decisions.length === 1 ? 'decision' : 'decisions'}`}
           </button>
-          {undecided > 0 && <span className="text-xs text-gray-500">{undecided} undecided stay in the Inbox.</span>}
+          {undecided > 0 && <span style={{ fontSize: typeSize.meta, color: colors.ink3 }}>{undecided} undecided stay in the Inbox.</span>}
         </div>
       </div>
     </div>

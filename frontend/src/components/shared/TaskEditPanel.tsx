@@ -1,4 +1,6 @@
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, type RefObject } from 'react';
+import { colors, radius, editorTheme } from '../../theme/tokens';
+import type { CSSProperties } from 'react';
 import { X, Trash2, Check, Snowflake, Calendar, Clock, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Task, RecurrenceRule, Classification, Priority } from '../../types';
@@ -450,6 +452,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
   return (
     <fieldset
       disabled={completing}
+      style={editorTheme as CSSProperties}
       className={cn(
         'min-w-0 p-3 bg-card animate-in slide-in-from-top-2 duration-200',
         !seamless && 'border-t border-border',
@@ -492,25 +495,25 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
       <div className="mb-4">
         <div className="flex flex-wrap items-center gap-3">
           <label
+            style={{ borderRadius: radius.pill, border: `1px solid ${vital === true ? colors.coralSolid : colors.coral}`, background: vital === true ? colors.coralSolid : colors.surface, color: vital === true ? colors.surface : colors.coralDeep }}
             className={cn(
-              'flex items-center gap-2 h-8 px-3 rounded-md cursor-pointer transition-colors',
-              vital === true ? 'bg-[#EA6657] text-white' : 'bg-secondary text-foreground',
+              'flex items-center gap-2 h-8 px-3 cursor-pointer transition-colors',
             )}
           >
             <input
               type="checkbox"
               checked={vital === true}
               onChange={(e) => setVital(e.target.checked ? true : false)}
-              className="rounded border-input"
+              className="rounded border-input" style={{ accentColor: colors.coralSolid }}
             />
-            <span className={cn('text-[13px] font-medium', vital === true ? 'text-white' : 'text-foreground')}>Vital?</span>
+            <span className="text-[13px] font-medium">Vital?</span>
           </label>
 
           {investmentId && selectedInvestment ? (
             <span
               className={cn(
-                'inline-flex max-w-full items-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium',
-                'bg-[#EA6657]/10 text-[#EA6657] border border-[#EA6657]/20',
+                'inline-flex max-w-full items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] font-medium',
+                'bg-secondary text-foreground border border-border',
               )}
             >
               <span className="truncate">{selectedInvestment.name}</span>
@@ -522,8 +525,8 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                   setExcludeFromFamily(false);
                   setResponsibleUids([creatorUid]);
                 }}
-                className="shrink-0 p-0.5 hover:bg-[#EA6657]/20 rounded transition-colors"
-                title="Remove investment"
+                className="shrink-0 p-0.5 hover:bg-secondary rounded transition-colors"
+                title="Remove investment" aria-label="Remove investment"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -531,6 +534,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
           ) : (
             <div className="relative max-w-full">
               <select
+                aria-label="Investment"
                 value=""
                 onChange={(e) => {
                   const val = e.target.value || null;
@@ -545,7 +549,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                   }
                 }}
                 className={cn(
-                  'h-8 max-w-full pl-7 pr-3 text-[13px] rounded-md appearance-none cursor-pointer',
+                  'h-8 max-w-full pl-7 pr-3 text-[13px] rounded-lg appearance-none cursor-pointer',
                   'bg-card border border-input text-foreground',
                   'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
                 )}
@@ -570,7 +574,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                 type="button"
                 onClick={() => setShowNotes(true)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg',
                   'text-[12px] font-medium text-foreground hover:bg-secondary transition-all duration-150',
                 )}
               >
@@ -583,7 +587,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                 type="button"
                 onClick={showDueField}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg',
                   'text-[12px] font-medium text-foreground hover:bg-secondary transition-all duration-150',
                 )}
               >
@@ -611,7 +615,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
               type="button"
               onClick={() => removeField('notes')}
               className="absolute top-2 right-2 p-1 text-foreground/60 hover:text-foreground transition-colors"
-              title="Remove notes"
+              title="Remove notes" aria-label="Remove notes"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -625,11 +629,12 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                 <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/60 pointer-events-none" />
                 <input
                   type="date"
+                  aria-label="Due date"
                   required={false}
                   value={deadlineDate}
                   onChange={(e) => setDeadlineDate(e.target.value)}
                   className={cn(
-                    'h-8 pl-8 pr-3 text-[13px] rounded-md',
+                    'h-8 pl-8 pr-3 text-[13px] rounded-lg',
                     'bg-card border border-input text-foreground',
                     'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
                     'transition-all duration-150',
@@ -642,11 +647,12 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                     <Clock className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/60 pointer-events-none" />
                     <input
                       type="time"
+                      aria-label="Due time"
                       required={false}
                       value={deadlineTime}
                       onChange={(e) => setDeadlineTime(e.target.value)}
                       className={cn(
-                        'h-8 pl-8 pr-3 text-[13px] rounded-md',
+                        'h-8 pl-8 pr-3 text-[13px] rounded-lg',
                         'bg-card border border-input text-foreground',
                         'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
                         'transition-all duration-150',
@@ -668,7 +674,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                 <button
                   type="button"
                   onClick={() => setShowTime(true)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-secondary rounded-md transition-colors"
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-secondary rounded-lg transition-colors"
                 >
                   <Plus className="w-3 h-3" />
                   Time
@@ -678,7 +684,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
                 type="button"
                 onClick={() => removeField('deadline')}
                 className="p-1.5 text-foreground/60 hover:text-foreground transition-colors"
-                title="Remove deadline"
+                title="Remove deadline" aria-label="Remove deadline"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -716,12 +722,12 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
           type="button"
           onClick={showRecurrenceField}
           className={cn(
-            'mb-4 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
+            'mb-4 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg',
             'text-[12px] font-medium text-foreground hover:bg-secondary transition-all duration-150',
           )}
         >
           <Plus className="w-3 h-3" />
-          Recurrence
+          Repeats
         </button>
       )}
 
@@ -731,10 +737,11 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
             Initiative
           </label>
           <select
+            aria-label="Initiative"
             value={initiativeId || ''}
             onChange={(e) => setInitiativeId(e.target.value || null)}
             className={cn(
-              'w-full h-8 px-3 text-[13px] rounded-md',
+              'w-full h-8 px-3 text-[13px] rounded-lg',
               'bg-card border border-input text-foreground',
               'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
             )}
@@ -755,7 +762,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
           <button
             type="button"
             onClick={handleComplete}
-            className="mr-1 inline-flex h-10 items-center gap-1 rounded-md border border-primary/40 px-2 text-[12px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+            className="mr-1 inline-flex h-10 items-center gap-1 rounded-lg bg-primary px-2 text-[12px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
             Complete
@@ -766,8 +773,8 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
             type="button"
             onClick={() => setConfirmingDelete(true)}
             className={cn(
-              'flex items-center justify-center gap-1 h-10 px-1 rounded-md text-[12px]',
-              'text-destructive/70 hover:text-destructive hover:bg-destructive/10',
+              'flex items-center justify-center gap-1 h-10 px-1 rounded-lg text-[12px]',
+              'text-muted-foreground hover:text-destructive',
               'transition-all duration-150',
             )}
             title="Delete task"
@@ -780,7 +787,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
             type="button"
             onClick={handleDelete}
             className={cn(
-              'flex items-center justify-center h-10 px-3 rounded-md',
+              'flex items-center justify-center h-10 px-3 rounded-lg',
               'bg-destructive text-destructive-foreground font-medium text-[13px]',
               'hover:bg-destructive/90 transition-all duration-150',
             )}
@@ -798,7 +805,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
               onClose();
             }}
             className={cn(
-              'flex items-center justify-center gap-1 h-10 px-1 rounded-md text-[12px]',
+              'flex items-center justify-center gap-1 h-10 px-1 rounded-lg text-[12px]',
               'text-muted-foreground hover:text-foreground hover:bg-secondary',
               'transition-all duration-150',
             )}
@@ -816,7 +823,7 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
               flushAutosave();
               onClose();
             }}
-            className="h-10 px-3 rounded-md border border-border text-[12px] font-medium text-foreground hover:bg-secondary"
+            className="h-10 px-3 rounded-lg border border-input bg-card text-[12px] font-medium text-foreground hover:bg-secondary"
           >
             Close
           </button>
@@ -824,12 +831,12 @@ export function TaskEditPanel({ task, onClose, onComplete, onIcebox, titleEditor
         <div className="basis-full text-[11px] text-muted-foreground" aria-live="polite">
           {(completing || saveState === 'saving') && (
             <span className="flex items-center gap-1">
-              <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: colors.amber }} />
               Saving...
             </span>
           )}
           {!completing && saveState === 'saved' && (
-            <span className="flex items-center gap-1 text-emerald-600">
+            <span className="flex items-center gap-1 text-foreground">
               <Check className="w-3 h-3" />
               Saved
             </span>

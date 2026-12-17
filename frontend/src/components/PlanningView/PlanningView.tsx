@@ -1,3 +1,4 @@
+import { colors, radius, typeSize } from '../../theme/tokens';
 import { useMemo, useState } from 'react';
 import type { DayPlan, DayRetro, DailyPlanningRecord, PlannedActivity } from '@task-queue/shared';
 import { useEventsForRange, useCalendarFeeds } from '../../hooks/useCalendar';
@@ -42,9 +43,9 @@ function activityTime(activity: PlannedActivity): string {
 
 const EVENING_START_HOUR = 17;
 
-const inputClass = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
-const buttonClass = 'rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50';
-const quietButtonClass = 'rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50';
+const inputClass = 'w-full rounded-[var(--slice-button)] border border-[var(--slice-control)] bg-[var(--slice-surface)] px-3 py-2 text-[length:var(--slice-body)] text-[var(--slice-ink)]';
+const buttonClass = 'rounded-[var(--slice-button)] bg-[var(--slice-ink)] px-4 py-2 text-[length:var(--slice-body)] font-medium text-[var(--slice-surface)] disabled:opacity-50';
+const quietButtonClass = 'rounded-[var(--slice-button)] border border-[var(--slice-control)] px-3 py-2 text-[length:var(--slice-body)] text-[var(--slice-ink)] hover:bg-[var(--slice-hover)] disabled:opacity-50';
 
 function RetroEditor({ date }: { date: string }) {
   const query = useDailyPlanningRecord(date);
@@ -70,21 +71,21 @@ function RetroEditor({ date }: { date: string }) {
   };
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <section className="rounded-[var(--slice-card)] border border-[var(--slice-line)] bg-[var(--slice-surface)] p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evening retro</p>
-          <h2 className="mt-1 text-lg font-semibold">{formatDate(date)}</h2>
+          <p className="text-[length:var(--slice-meta)] font-semibold text-[var(--slice-ink3)]">Evening retro</p>
+          <h2 className="mt-1 text-[length:var(--slice-section)] font-semibold">{formatDate(date)}</h2>
         </div>
         <button className={quietButtonClass} onClick={refresh} type="button">Refresh</button>
       </div>
-      <details className="mb-4 text-sm text-muted-foreground">
+      <details className="mb-4 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">
         <summary className="cursor-pointer py-1 font-medium">How this works</summary>
         <p className="mt-1">
           For an ordinary evening, ask your connected AI to start an evening review. Returning after time away? Ask it to start a re-entry review: old tasks stay unverified while you describe what is current. Save only the concise summary you approve. All saved versions are visible to your household, so editing later does not redact an earlier version.
         </p>
       </details>
-      <label className="mb-4 block text-sm font-medium">
+      <label className="mb-4 block text-[length:var(--slice-body)] font-medium">
         What happened and mattered
         <textarea
           className={`${inputClass} mt-1 min-h-28 resize-y`}
@@ -93,7 +94,7 @@ function RetroEditor({ date }: { date: string }) {
           placeholder="A short, confirmed account of the day"
         />
       </label>
-      <label className="block text-sm font-medium">
+      <label className="block text-[length:var(--slice-body)] font-medium">
         Carry forward
         <textarea
           className={`${inputClass} mt-1 min-h-20 resize-y`}
@@ -104,19 +105,19 @@ function RetroEditor({ date }: { date: string }) {
       </label>
       <div className="mt-4 flex items-center gap-3">
         <button className={buttonClass} type="button" disabled={!dirty || save.isPending || query.isLoading} onClick={saveDraft}>Save retro</button>
-        {save.isSuccess && !dirty && <span className="text-xs text-muted-foreground">Saved</span>}
+        {save.isSuccess && !dirty && <span className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Saved</span>}
       </div>
-      {save.isError && <p className="mt-2 text-sm text-destructive">{save.error.message}</p>}
-      {query.isError && <p className="mt-2 text-sm text-destructive">{query.error.message}</p>}
+      {save.isError && <p className="mt-2 text-[length:var(--slice-body)] text-[var(--slice-red)]">{save.error.message}</p>}
+      {query.isError && <p className="mt-2 text-[length:var(--slice-body)] text-[var(--slice-red)]">{query.error.message}</p>}
       {query.data && query.data.revisions.some((revision) => revision.kind === 'retro') && (
-        <details className="mt-6 border-t border-border pt-4 text-sm">
+        <details className="mt-6 border-t border-[var(--slice-line)] pt-4 text-[length:var(--slice-body)]">
           <summary className="cursor-pointer font-medium">Retro history</summary>
           <ol className="mt-3 space-y-3">
             {[...query.data.revisions].reverse().filter((revision) => revision.kind === 'retro').map((revision) => (
-              <li key={revision.version} className="rounded-md bg-muted/50 p-3">
-                <div className="text-xs text-muted-foreground">{new Date(revision.changedAt).toLocaleString()} · {revision.source}</div>
+              <li key={revision.version} className="rounded-[var(--slice-button)] bg-[var(--slice-paper)] p-3">
+                <div className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">{new Date(revision.changedAt).toLocaleString()} · {revision.source}</div>
                 <div className="mt-1">{revision.retro?.summary || 'Empty summary'}</div>
-                {revision.retro?.carryForward && <div className="mt-1 text-xs text-muted-foreground">Carry forward: {revision.retro.carryForward}</div>}
+                {revision.retro?.carryForward && <div className="mt-1 text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Carry forward: {revision.retro.carryForward}</div>}
               </li>
             ))}
           </ol>
@@ -158,16 +159,16 @@ function PlanEditor({ date, record }: { date: string; record: DailyPlanningRecor
   };
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <section className="rounded-[var(--slice-card)] border border-[var(--slice-line)] bg-[var(--slice-surface)] p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{date === toDateKey(new Date()) ? "Today's plan" : 'Next-day plan'}</p>
-          <h2 className="mt-1 text-lg font-semibold">{formatDate(date)}</h2>
+          <p className="text-[length:var(--slice-meta)] font-semibold text-[var(--slice-ink3)]">{date === toDateKey(new Date()) ? "Today's plan" : 'Next-day plan'}</p>
+          <h2 className="mt-1 text-[length:var(--slice-section)] font-semibold">{formatDate(date)}</h2>
         </div>
         <button className={quietButtonClass} onClick={refresh} type="button">Refresh</button>
       </div>
-      <p className="mb-4 text-sm text-muted-foreground">Choose what you want to advance. You control placement; leave an activity unplaced if you are still deciding.</p>
-      <label className="block text-sm font-medium">
+      <p className="mb-4 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">Choose what you want to advance. You control placement; leave an activity unplaced if you are still deciding.</p>
+      <label className="block text-[length:var(--slice-body)] font-medium">
         Focus and reasoning
         <textarea
           className={`${inputClass} mt-1 min-h-20 resize-y`}
@@ -177,13 +178,13 @@ function PlanEditor({ date, record }: { date: string; record: DailyPlanningRecor
         />
       </label>
       <div className="mt-5 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Activities</h3>
+        <h3 className="text-[length:var(--slice-body)] font-semibold">Activities</h3>
         <button className={quietButtonClass} type="button" onClick={addActivity} disabled={draft.activities.length >= 30}>Add activity</button>
       </div>
-      {draft.activities.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Nothing selected yet.</p>}
+      {draft.activities.length === 0 && <p className="mt-3 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">Nothing selected yet.</p>}
       <div className="mt-3 space-y-3">
         {draft.activities.map((activity) => (
-          <div key={activity.id} className="rounded-lg border border-border bg-background p-3">
+          <div key={activity.id} className="rounded-[var(--slice-button)] border border-[var(--slice-line)] bg-[var(--slice-paper)] p-3">
             <div className="flex items-start gap-2">
               <input
                 className={inputClass}
@@ -193,7 +194,7 @@ function PlanEditor({ date, record }: { date: string; record: DailyPlanningRecor
                 placeholder="What might you do?"
               />
               <button
-                className={quietButtonClass}
+                className="rounded-[var(--slice-button)] px-3 py-2 text-[length:var(--slice-body)] text-[var(--slice-ink3)] hover:text-[var(--slice-red)]"
                 type="button"
                 aria-label={`Remove ${activity.title || 'activity'}`}
                 onClick={() => {
@@ -202,10 +203,10 @@ function PlanEditor({ date, record }: { date: string; record: DailyPlanningRecor
               >Remove</button>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="text-xs text-muted-foreground">Start time
+              <label className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Start time
                 <input className={`${inputClass} mt-1`} type="time" value={minuteToTime(activity.startMinute)} onChange={(event) => setActivity(activity.id, { startMinute: timeToMinute(event.target.value) })} />
               </label>
-              <label className="text-xs text-muted-foreground">Minutes
+              <label className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Minutes
                 <input className={`${inputClass} mt-1`} type="number" min="5" max="720" step="5" value={activity.durationMinutes ?? ''} onChange={(event) => setActivity(activity.id, { durationMinutes: event.target.value ? Number(event.target.value) : null })} />
               </label>
             </div>
@@ -221,18 +222,18 @@ function PlanEditor({ date, record }: { date: string; record: DailyPlanningRecor
             onSuccess: () => setEditing(null),
           })}
         >Save plan</button>
-        {save.isSuccess && !dirty && <span className="text-xs text-muted-foreground">Saved</span>}
+        {save.isSuccess && !dirty && <span className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Saved</span>}
       </div>
-      {save.isError && <p className="mt-2 text-sm text-destructive">{save.error.message}</p>}
-      {query.isError && <p className="mt-2 text-sm text-destructive">{query.error.message}</p>}
+      {save.isError && <p className="mt-2 text-[length:var(--slice-body)] text-[var(--slice-red)]">{save.error.message}</p>}
+      {query.isError && <p className="mt-2 text-[length:var(--slice-body)] text-[var(--slice-red)]">{query.error.message}</p>}
       {record && record.revisions.some((revision) => revision.kind === 'plan') && (
-        <details className="mt-6 border-t border-border pt-4 text-sm">
+        <details className="mt-6 border-t border-[var(--slice-line)] pt-4 text-[length:var(--slice-body)]">
           <summary className="cursor-pointer font-medium">Plan history ({record.revisions.filter((revision) => revision.kind === 'plan').length})</summary>
           <ol className="mt-3 space-y-3">
             {[...record.revisions].reverse().filter((revision) => revision.kind === 'plan').map((revision) => (
-              <li key={revision.version} className="rounded-md bg-muted/50 p-3">
-                <div className="text-xs text-muted-foreground">{new Date(revision.changedAt).toLocaleString()} · {revision.source}</div>
-                {revision.plan && <div className="mt-1">{revision.plan.note || 'Plan updated'}{revision.plan.activities.length > 0 && <div className="mt-1 text-xs">{revision.plan.activities.map((item) => `${item.title} (${activityTime(item)})`).join(' · ')}</div>}</div>}
+              <li key={revision.version} className="rounded-[var(--slice-button)] bg-[var(--slice-paper)] p-3">
+                <div className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">{new Date(revision.changedAt).toLocaleString()} · {revision.source}</div>
+                {revision.plan && <div className="mt-1">{revision.plan.note || 'Plan updated'}{revision.plan.activities.length > 0 && <div className="mt-1 text-[length:var(--slice-meta)]">{revision.plan.activities.map((item) => `${item.title} (${activityTime(item)})`).join(' · ')}</div>}</div>}
               </li>
             ))}
           </ol>
@@ -288,22 +289,22 @@ function CalendarContext({ date, planned }: { date: string; planned: PlannedActi
   ].sort((a, b) => a.sort - b.sort);
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-      <h2 className="text-sm font-semibold">The day in context</h2>
-      <p className="mt-1 text-xs text-muted-foreground">Calendar events are read-only. Some busy events may be optional or compatible with another activity.</p>
-      {timeline.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No events or planned activities shown for this day.</p>}
+    <section className="rounded-[var(--slice-card)] border border-[var(--slice-line)] bg-[var(--slice-surface)] p-5 shadow-sm">
+      <h2 className="text-[length:var(--slice-body)] font-semibold">The day in context</h2>
+      <p className="mt-1 text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Calendar events are read-only. Some busy events may be optional or compatible with another activity.</p>
+      {timeline.length === 0 && <p className="mt-4 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">No events or planned activities shown for this day.</p>}
       <ul className="mt-3 space-y-2">
         {timeline.map((item) => (
-          <li key={item.id} className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+          <li key={item.id} className="rounded-[var(--slice-button)] bg-[var(--slice-paper)] px-3 py-2 text-[length:var(--slice-body)]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium">{item.title}</span>
-              <span className="text-xs text-muted-foreground">{item.time}</span>
+              <span className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">{item.time}</span>
             </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">{item.source}</div>
+            <div className="mt-0.5 text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">{item.source}</div>
           </li>
         ))}
       </ul>
-      {calendar.data?.syncWarnings?.length ? <p className="mt-3 text-xs text-destructive">Calendar sync warning: {calendar.data.syncWarnings.join('; ')}</p> : null}
+      {calendar.data?.syncWarnings?.length ? <p className="mt-3 text-[length:var(--slice-meta)] text-[var(--slice-red)]">Calendar sync warning: {calendar.data.syncWarnings.join('; ')}</p> : null}
     </section>
   );
 }
@@ -320,19 +321,19 @@ export function PlanningView({ onOpenPlanner }: { onOpenPlanner: () => void }) {
   const planFirst = planDate === toDateKey(new Date());
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
+    <div className="h-full overflow-y-auto" style={themeStyle}>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Planning pilot</p>
-            <h1 className="mt-1 text-2xl font-semibold">{planFirst ? 'Today’s plan & last review' : 'Evening review & tomorrow'}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">The conversation happens in your connected AI. This is its durable, editable planning record.</p>
+            <p className="text-[length:var(--slice-meta)] font-semibold text-[var(--slice-ink)]">Planning pilot</p>
+            <h1 className="mt-1 text-[length:var(--slice-display)] font-bold">{planFirst ? 'Today’s plan & last review' : 'Evening review & tomorrow'}</h1>
+            <p className="mt-1 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">The conversation happens in your connected AI. This is its durable, editable planning record.</p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
-            <label className="text-xs text-muted-foreground">Review day
+            <label className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Review day
               <input className={`${inputClass} mt-1`} type="date" value={retroDate} onChange={(event) => { if (event.target.value) setRetroDate(event.target.value); }} />
             </label>
-            <label className="text-xs text-muted-foreground">Plan day
+            <label className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">Plan day
               <input className={`${inputClass} mt-1`} type="date" value={planDate} onChange={(event) => { if (event.target.value) setPlanDate(event.target.value); }} />
             </label>
             <button className={quietButtonClass} type="button" onClick={onOpenPlanner}>Open current planner</button>
@@ -349,3 +350,22 @@ export function PlanningView({ onOpenPlanner }: { onOpenPlanner: () => void }) {
     </div>
   );
 }
+
+const themeStyle = {
+  background: colors.paper,
+  color: colors.ink,
+  '--slice-paper': colors.paper,
+  '--slice-surface': colors.surface,
+  '--slice-ink': colors.ink,
+  '--slice-ink3': colors.ink3,
+  '--slice-line': colors.line,
+  '--slice-control': colors.controlBorder,
+  '--slice-red': colors.red,
+  '--slice-hover': colors.quietHover,
+  '--slice-display': `${typeSize.display}px`,
+  '--slice-section': `${typeSize.section}px`,
+  '--slice-body': `${typeSize.body}px`,
+  '--slice-meta': `${typeSize.meta}px`,
+  '--slice-card': `${radius.card}px`,
+  '--slice-button': `${radius.button}px`,
+} as React.CSSProperties;

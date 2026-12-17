@@ -1,3 +1,4 @@
+import { colors, radius, typeSize } from '../../theme/tokens';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { listTasks } from '../../api/tasks';
@@ -53,32 +54,32 @@ export function CompletedView() {
   }, [tasks, investments, user?.uid]);
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
+    <div className="h-full overflow-y-auto" style={themeStyle}>
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
-        <h1 className="text-xl font-semibold">Completed</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <h1 className="text-[length:var(--slice-display)] font-bold">Completed</h1>
+        <p className="mt-1 text-[length:var(--slice-body)] text-[var(--slice-ink3)]">
           The most recent {MAX_SHOWN} tasks you finished. Reopen one to put it back on your list.
         </p>
-        {isLoading && <p className="mt-8 text-center text-sm text-muted-foreground">Loading...</p>}
+        {isLoading && <p className="mt-8 text-center text-[length:var(--slice-body)] text-[var(--slice-ink3)]">Loading...</p>}
         {!isLoading && groups.length === 0 && (
-          <p className="mt-8 text-center text-sm italic text-muted-foreground">Nothing completed yet.</p>
+          <p className="mt-8 text-center text-[length:var(--slice-body)] italic text-[var(--slice-ink3)]">Nothing completed yet.</p>
         )}
         {groups.map((group) => (
           <section key={group.label} className="mt-6">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
+            <h2 className="text-[length:var(--slice-section)] font-bold">{group.label}</h2>
             <ul className="mt-2 space-y-2">
               {group.entries.map(({ task, at }) => (
-                <li key={task.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
+                <li key={task.id} className="flex items-center gap-3 rounded-[var(--slice-button)] border border-[var(--slice-line)] bg-[var(--slice-surface)] px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium break-words">{task.title}</div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-[length:var(--slice-body)] font-medium break-words">{task.title}</div>
+                    <div className="text-[length:var(--slice-meta)] text-[var(--slice-ink3)]">
                       {new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                       {task.recurrence ? ' · repeats' : ''}
                     </div>
                   </div>
                   <button
                     type="button"
-                    className="min-h-10 shrink-0 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    className="min-h-10 shrink-0 rounded-[var(--slice-button)] border border-[var(--slice-control)] px-3 text-[length:var(--slice-body)] font-medium hover:bg-[var(--slice-hover)] disabled:opacity-50"
                     disabled={reopen.isPending}
                     onClick={() => reopen.mutate({ id: task.id })}
                   >
@@ -93,3 +94,22 @@ export function CompletedView() {
     </div>
   );
 }
+
+const themeStyle = {
+  background: colors.paper,
+  color: colors.ink,
+  '--slice-paper': colors.paper,
+  '--slice-surface': colors.surface,
+  '--slice-ink': colors.ink,
+  '--slice-ink3': colors.ink3,
+  '--slice-line': colors.line,
+  '--slice-control': colors.controlBorder,
+  '--slice-red': colors.red,
+  '--slice-hover': colors.quietHover,
+  '--slice-display': `${typeSize.display}px`,
+  '--slice-section': `${typeSize.section}px`,
+  '--slice-body': `${typeSize.body}px`,
+  '--slice-meta': `${typeSize.meta}px`,
+  '--slice-card': `${radius.card}px`,
+  '--slice-button': `${radius.button}px`,
+} as React.CSSProperties;

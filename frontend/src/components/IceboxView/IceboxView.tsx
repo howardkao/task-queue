@@ -1,3 +1,4 @@
+import { colors, radius, typeSize, shadow } from '../../theme/tokens';
 import { useState, useMemo } from 'react';
 import { isTriaged, isUntriaged } from '@task-queue/shared';
 import { useIceboxedTasks, useReactivateTask, useDeleteTask, useUpdateTask } from '../../hooks/useTasks';
@@ -28,19 +29,19 @@ export function IceboxView() {
   const needImportanceTasks = tasks.filter(isUntriaged);
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '800px', margin: '0 auto' }}>
+    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '800px', margin: '0 auto', background: colors.paper, color: colors.ink, '--slice-red': colors.red } as React.CSSProperties}>
       <h2 style={sectionHeader}>
         Icebox ({tasks.length} task{tasks.length !== 1 ? 's' : ''})
       </h2>
 
       {isLoading && (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>Loading...</div>
+        <div style={{ textAlign: 'center', padding: '40px', color: colors.ink3 }}>Loading...</div>
       )}
 
       {!isLoading && tasks.length === 0 && (
         <div style={{
           textAlign: 'center', padding: '40px 20px',
-          color: '#9ca3af', fontStyle: 'italic', fontSize: '14px',
+          color: colors.ink3, fontStyle: 'italic', fontSize: typeSize.body,
         }}>
           Nothing on ice.
         </div>
@@ -166,7 +167,8 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
         {!confirming ? (
           <button
             onClick={() => setConfirming(true)}
-            style={{ ...actionBtn, color: '#DC2828', borderColor: '#FCEDED' }}
+            className="hover:text-[var(--slice-red)]!"
+            style={{ ...actionBtn, color: colors.ink3, borderColor: 'transparent', background: 'transparent' }}
             title="Delete permanently"
           >
             Delete
@@ -174,7 +176,7 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
         ) : (
           <button
             onClick={() => { onDelete.mutate(task.id); setConfirming(false); }}
-            style={{ ...actionBtn, background: '#DC2828', color: '#fff', borderColor: '#DC2828' }}
+            style={{ ...actionBtn, background: colors.red, color: colors.surface, borderColor: colors.red }}
           >
             Confirm
           </button>
@@ -185,18 +187,16 @@ function IceboxCard({ task, onReactivate, onDelete, onSetVital, familyVisiblePar
 }
 
 const sectionHeader: React.CSSProperties = {
-  fontSize: '14px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-  color: '#6b7280',
+  fontSize: typeSize.display,
+  color: colors.ink,
   marginBottom: '12px',
-  fontWeight: 500,
+  fontWeight: 700,
 };
 
 const groupHeader: React.CSSProperties = {
-  fontSize: '13px',
-  color: '#9ca3af',
-  fontWeight: 400,
+  fontSize: typeSize.section,
+  color: colors.ink,
+  fontWeight: 700,
   marginTop: '16px',
   marginBottom: '8px',
 };
@@ -206,35 +206,35 @@ const cardStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: '12px',
   padding: '10px 14px',
-  background: '#fff',
-  border: '1px solid #E7E3DF',
-  borderRadius: '8px',
+  background: colors.surface,
+  border: `1px solid ${colors.line}`,
+  borderRadius: radius.button,
   marginBottom: '6px',
-  boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  boxShadow: shadow.card,
 };
 
 const actionBtn: React.CSSProperties = {
   padding: '4px 10px',
-  border: '1px solid #C9C4BE',
-  borderRadius: '6px',
-  background: '#fff',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.chip,
+  background: colors.surface,
   cursor: 'pointer',
-  fontSize: '12px',
+  fontSize: typeSize.meta,
   fontWeight: 700,
-  color: '#1D212B',
+  color: colors.ink,
   fontFamily: 'inherit',
   transition: 'all 0.15s ease',
 };
 
 const iceboxVitalBtnStyle: React.CSSProperties = {
   padding: '4px 10px',
-  border: '1px solid #D4CFC9',
-  borderRadius: '999px',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.pill,
   background: 'transparent',
   cursor: 'pointer',
-  fontSize: '12px',
+  fontSize: typeSize.meta,
   fontWeight: 600,
-  color: '#5c6470',
+  color: colors.ink2,
   fontFamily: 'inherit',
 };
 
@@ -243,8 +243,8 @@ const iceboxOtherBtnStyle: React.CSSProperties = {
 };
 
 const iceboxImportanceDividerStyle: React.CSSProperties = {
-  color: '#B8B2AB',
-  fontSize: '13px',
+  color: colors.ink3,
+  fontSize: typeSize.body,
   fontWeight: 300,
   userSelect: 'none',
   lineHeight: '26px',

@@ -1,3 +1,4 @@
+import { colors } from '../../theme/tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EyeOff } from 'lucide-react';
@@ -109,14 +110,14 @@ export function TaskCollapsedSharingIndicator({
   };
 
   const visual = !shared ? (
-    <EyeOff size={18} strokeWidth={2} color="#9ca3af" aria-hidden />
+    <EyeOff size={18} strokeWidth={2} color={colors.ink3} aria-hidden />
   ) : responsible.length === 0 ? (
     <span
       style={{
         width: AVATAR_PX,
         height: AVATAR_PX,
         borderRadius: '50%',
-        border: '2px solid #d1d5db',
+        border: `2px solid ${colors.controlBorder}`,
         boxSizing: 'border-box',
         background: 'transparent',
       }}
@@ -132,14 +133,14 @@ export function TaskCollapsedSharingIndicator({
             height: AVATAR_PX,
             borderRadius: '50%',
             background: `hsl(${hueForUid(uid)} 52% 40%)`,
-            color: '#fff',
+            color: colors.surface,
             fontSize: '11px',
             fontWeight: 700,
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
             marginLeft: index > 0 ? -STACK_OVERLAP : 0,
-            border: '2px solid #fff',
+            border: `2px solid ${colors.surface}`,
             boxSizing: 'border-box',
             lineHeight: 1,
             fontFamily: 'inherit',

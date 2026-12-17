@@ -61,10 +61,10 @@ function defaultStartHour(): number {
 }
 
 const fieldClass = cn(
-  'h-10 px-3 text-[14px] rounded-md bg-card border border-input text-foreground',
+  'h-10 px-3 text-[14px] rounded-lg bg-card border border-input text-foreground',
   'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
 );
-const quietButtonClass = 'h-10 px-3 text-[13px] font-medium rounded-md border border-border text-foreground hover:bg-secondary';
+const quietButtonClass = 'h-10 px-3 text-[13px] font-medium rounded-lg border border-input bg-card text-foreground hover:bg-secondary';
 
 /**
  * Put a task on the calendar, move it, or take it off, without dragging.
@@ -129,9 +129,9 @@ export function TaskScheduleSection({ task, onSave }: {
   }
 
   return (
-    <div className="mb-4 rounded-lg border border-border bg-secondary/40 p-3">
+    <div className="mb-4 rounded-lg border border-border bg-card p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">On the calendar</span>
+        <span className="text-[12px] font-bold text-muted-foreground">On the calendar</span>
         <button
           type="button"
           className="-m-2 flex h-10 w-10 items-center justify-center text-foreground/60 hover:text-foreground"
@@ -185,7 +185,7 @@ export function TaskScheduleSection({ task, onSave }: {
         </select>
         <button
           type="button"
-          className="h-10 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
+          className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
           disabled={!date || !time || saving}
           onClick={save}
         >

@@ -1,3 +1,4 @@
+import { colors, radius, typeSize, listSize } from '../../theme/tokens';
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useInvestments, useCreateInvestment, useSetInvestmentStatus, useDeleteInvestment, useReorderInvestments } from '../../hooks/useInvestments';
 import { useTasks, useCompleteTask, useIceboxTask } from '../../hooks/useTasks';
@@ -149,40 +150,42 @@ export function InvestmentListView({ onOpenInvestment }: InvestmentListViewProps
   }, []);
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '20px 24px', maxWidth: '1100px', margin: '0 auto', background: colors.paper, color: colors.ink, ...hoverVars }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+        <h1 style={{ flex: 1, fontSize: typeSize.display, fontWeight: 700 }}>Investments</h1>
         {!showInput ? (
-          <button onClick={() => setShowInput(true)} style={btnStyle}>+ New Investment</button>
+          <button onClick={() => setShowInput(true)} style={{ ...btnStyle, borderRadius: radius.pill }}>+ New investment</button>
         ) : (
-          <div style={{ display: 'flex', gap: '8px', flex: 1 }}>
+          <div style={{ display: 'flex', gap: '8px', flex: 1, minWidth: 0, ...(isMobile ? { flexBasis: '100%' } : {}) }}>
             <input
               type="text"
               value={newName}
               onChange={e => setNewName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleCreate()}
+              aria-label="Investment name"
               placeholder="Investment name..."
               autoFocus
               style={inputStyle}
             />
-            <button onClick={handleCreate} style={btnStyle}>Create</button>
-            <button onClick={() => { setShowInput(false); setNewName(''); }} style={{ ...btnStyle, color: '#DC2828' }}>Cancel</button>
+            <button onClick={handleCreate} style={{ ...btnStyle, background: colors.ink, color: colors.surface, borderColor: colors.ink }}>Create</button>
+            <button onClick={() => { setShowInput(false); setNewName(''); }} style={{ ...btnStyle, color: colors.ink3 }}>Cancel</button>
           </div>
         )}
       </div>
 
       {isLoading && (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>Loading...</div>
+        <div style={{ textAlign: 'center', padding: '40px', color: colors.ink3 }}>Loading...</div>
       )}
 
       {!isLoading && (
         <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexDirection: isMobile ? 'column' : 'row' }}>
           {/* Left: investment lists */}
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : undefined }}>
+            <h2 style={sectionHeader}>Active <span style={countStyle}>{activeInvestments.length}</span></h2>
             <div style={panelStyle}>
-              <h2 style={sectionHeader}>Active</h2>
               {activeInvestments.length === 0 && <div style={emptyStyle}>No active investments</div>}
               {activeInvestments.map((inv, index) => (
-                <div key={inv.id}>
+                <div key={inv.id} style={{ borderTop: index > 0 ? `1px solid ${colors.lineSoft}` : undefined }}>
                   {dropGap?.section === 'active' && dropGap.index === index && <div style={dropIndicatorLine} />}
                   <InvestmentRow
                     investment={inv}
@@ -207,46 +210,48 @@ export function InvestmentListView({ onOpenInvestment }: InvestmentListViewProps
             </div>
 
             {holdInvestments.length > 0 && (
-              <div style={{ ...panelStyle, marginTop: '20px' }}>
-                <h2 style={sectionHeader}>On Hold</h2>
-                {holdInvestments.map((inv, index) => (
-                  <div key={inv.id}>
-                    {dropGap?.section === 'on_hold' && dropGap.index === index && <div style={dropIndicatorLine} />}
-                    <InvestmentRow
-                      investment={inv}
-                      taskCount={taskCountsByInvestment.get(inv.id) || 0}
-                      draggable
-                      isDragging={dragState?.section === 'on_hold' && dragState.index === index}
-                      onDragStart={handleInvestmentDragStart('on_hold', index)}
-                      onDragOver={handleInvestmentDragOver('on_hold', index)}
-                      onDrop={handleInvestmentDrop('on_hold', holdInvestments)}
-                      onDragEnd={handleInvestmentDragEnd}
-                      onOpen={() => onOpenInvestment(inv.id)}
-                      onToggle={() => setStatus.mutate({ id: inv.id, status: 'active' })}
-                      onDelete={() => deleteInvestment.mutate(inv.id)}
-                    />
-                  </div>
-                ))}
-                {dropGap?.section === 'on_hold'
-                  && dropGap.index === holdInvestments.length
-                  && dragState?.section === 'on_hold'
-                  && dropGap.index !== dragState.index + 1
-                  && <div style={dropIndicatorLine} />}
+              <div style={{ marginTop: '20px' }}>
+                <h2 style={sectionHeader}>On Hold <span style={countStyle}>{holdInvestments.length}</span></h2>
+                <div style={panelStyle}>
+                  {holdInvestments.map((inv, index) => (
+                    <div key={inv.id} style={{ borderTop: index > 0 ? `1px solid ${colors.lineSoft}` : undefined }}>
+                      {dropGap?.section === 'on_hold' && dropGap.index === index && <div style={dropIndicatorLine} />}
+                      <InvestmentRow
+                        investment={inv}
+                        taskCount={taskCountsByInvestment.get(inv.id) || 0}
+                        draggable
+                        isDragging={dragState?.section === 'on_hold' && dragState.index === index}
+                        onDragStart={handleInvestmentDragStart('on_hold', index)}
+                        onDragOver={handleInvestmentDragOver('on_hold', index)}
+                        onDrop={handleInvestmentDrop('on_hold', holdInvestments)}
+                        onDragEnd={handleInvestmentDragEnd}
+                        onOpen={() => onOpenInvestment(inv.id)}
+                        onToggle={() => setStatus.mutate({ id: inv.id, status: 'active' })}
+                        onDelete={() => deleteInvestment.mutate(inv.id)}
+                      />
+                    </div>
+                  ))}
+                  {dropGap?.section === 'on_hold'
+                    && dropGap.index === holdInvestments.length
+                    && dragState?.section === 'on_hold'
+                    && dropGap.index !== dragState.index + 1
+                    && <div style={dropIndicatorLine} />}
+                </div>
               </div>
             )}
           </div>
 
           {/* Right: uncategorized tasks */}
           <div style={{ width: isMobile ? '100%' : '340px', flexShrink: 0 }}>
+            <h2 style={sectionHeader}>Uncategorized Tasks <span style={countStyle}>{unassignedTasks.length}</span></h2>
             <div style={panelStyle}>
-              <h2 style={sectionHeader}>Uncategorized Tasks ({unassignedTasks.length})</h2>
               {unassignedTasks.length === 0 && (
                 <div style={emptyStyle}>All tasks are assigned to investments</div>
               )}
-              {unassignedTasks.map(task => {
+              {unassignedTasks.map((task, index) => {
                 const isEditing = expandedTaskId === task.id;
                 return (
-                  <div key={task.id} data-task-row-id={task.id} style={unassignedTaskRowStyle}>
+                  <div key={task.id} data-task-row-id={task.id} style={{ borderTop: index > 0 ? `1px solid ${colors.lineSoft}` : undefined }}>
                     <div
                       style={{ display: 'flex', alignItems: 'center' }}
                       onClick={(e) =>
@@ -334,20 +339,20 @@ function InvestmentRow({
           {investment.familyVisible && <span> · Shared with family</span>}
         </div>
       </div>
-      <button onClick={onToggle} style={{ ...btnStyle, fontSize: '12px', padding: '4px 10px' }}>
+      <button onClick={onToggle} className="hover:bg-[var(--slice-hover)]!" style={quietButtonStyle}>
         {investment.status === 'active' ? 'Put on Hold' : 'Reactivate'}
       </button>
       {!confirmingDelete ? (
         <button
           onClick={() => setConfirmingDelete(true)}
-          style={{ ...btnStyle, fontSize: '12px', padding: '4px 10px', color: '#DC2828' }}
+          className="hover:text-[var(--slice-red)]!" style={{ ...quietButtonStyle, color: colors.ink3 }}
         >
           Delete
         </button>
       ) : (
         <button
           onClick={onDelete}
-          style={{ ...btnStyle, fontSize: '12px', padding: '4px 10px', background: '#DC2828', color: '#fff', borderColor: '#DC2828' }}
+          style={{ ...quietButtonStyle, background: colors.red, color: colors.surface }}
         >
           Confirm
         </button>
@@ -356,11 +361,12 @@ function InvestmentRow({
   );
 }
 
+const hoverVars = { '--slice-red': colors.red, '--slice-hover': colors.quietHover } as React.CSSProperties;
+
 const panelStyle: React.CSSProperties = {
-  background: '#F9F7F6',
-  border: '1px solid #EFEDEB',
-  borderRadius: '16px',
-  padding: '18px',
+  background: colors.surface,
+  border: `1px solid ${colors.line}`,
+  borderRadius: radius.card,
 };
 
 const rowStyle: React.CSSProperties = {
@@ -368,84 +374,81 @@ const rowStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: '10px',
   padding: '14px 16px',
-  background: '#fff',
-  border: '1px solid #E7E3DF',
-  borderRadius: '16px',
-  marginBottom: '8px',
-  boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
 };
 
 const dropIndicatorLine: React.CSSProperties = {
   height: '3px',
-  background: '#EA6657',
+  background: colors.ink,
   borderRadius: '2px',
   margin: '2px 0 6px',
 };
 
 const nameStyle: React.CSSProperties = {
-  fontSize: '13px',
-  fontWeight: 500,
-  color: '#EA6657',
+  fontSize: listSize.investmentTitle,
+  fontWeight: 600,
+  color: colors.ink,
   cursor: 'pointer',
   marginBottom: '4px',
 };
 
 const metaStyle: React.CSSProperties = {
-  fontSize: '12px',
-  color: '#9ca3af',
+  fontSize: typeSize.calendarTitle,
+  color: colors.ink3,
 };
 
 const sectionHeader: React.CSSProperties = {
-  fontSize: '14px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-  color: '#6b7280',
+  fontSize: typeSize.group,
+  color: colors.ink,
   marginBottom: '12px',
-  fontWeight: 500,
+  fontWeight: 700,
 };
+
+const countStyle: React.CSSProperties = { color: colors.ink3, fontWeight: 500 };
 
 const emptyStyle: React.CSSProperties = {
   padding: '16px',
-  color: '#9ca3af',
+  color: colors.ink3,
   fontStyle: 'italic',
-  fontSize: '14px',
+  fontSize: typeSize.body,
 };
 
 const btnStyle: React.CSSProperties = {
   display: 'inline-block',
   padding: '6px 14px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '12px',
-  background: '#F2F0ED',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.button,
+  background: colors.surface,
   cursor: 'pointer',
-  fontSize: '13px',
+  fontSize: listSize.controlText,
   fontWeight: 600,
-  color: '#1D212B',
+  color: colors.ink,
   fontFamily: 'inherit',
+};
+
+const quietButtonStyle: React.CSSProperties = {
+  ...btnStyle,
+  padding: '4px 10px',
+  border: 'none',
+  background: 'transparent',
+  color: colors.ink2,
 };
 
 const inputStyle: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
   padding: '8px 12px',
-  border: '2px solid #E7E3DF',
-  borderRadius: '12px',
-  fontSize: '14px',
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.button,
+  fontSize: typeSize.body,
   fontFamily: 'inherit',
-  outline: 'none',
-  color: '#1D212B',
-};
-
-const unassignedTaskRowStyle: React.CSSProperties = {
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
-  background: '#fff',
-  marginBottom: '6px',
+  color: colors.ink,
+  background: colors.surface,
 };
 
 const unassignedTaskTitleStyle: React.CSSProperties = {
   padding: '10px 12px',
-  fontSize: '13px',
+  fontSize: typeSize.body,
   fontWeight: 500,
-  color: '#1D212B',
+  color: colors.ink,
   cursor: 'pointer',
 };

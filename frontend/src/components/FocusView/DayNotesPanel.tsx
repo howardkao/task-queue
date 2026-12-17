@@ -3,6 +3,7 @@ import { localDayKey } from '@task-queue/shared';
 import { DAY_NOTE_MAX_LENGTH, journalTodayAction, prepareDayNote } from '../../api/dayNotes';
 import { useDayNotes } from '../../hooks/useDayNotes';
 import { useCreateTask } from '../../hooks/useTasks';
+import { colors, focusSize, radius, typeSize } from '../../theme/tokens';
 
 export function DayNotesPanel({ uid, today }: { uid: string; today: string }) {
   const notes = useDayNotes(uid, today);
@@ -38,12 +39,15 @@ export function DayNotesPanel({ uid, today }: { uid: string; today: string }) {
   }
 
   return (
-    <section aria-labelledby="day-notes-heading" className="mt-4">
-      <h2 id="day-notes-heading" className="mb-2 text-[11px] font-semibold tracking-wide text-[#6b7280] uppercase">
+    <section aria-labelledby="day-notes-heading" style={{
+      background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.card,
+      padding: focusSize.notesPadding, display: 'flex', flexDirection: 'column', gap: focusSize.contentGap,
+    }}>
+      <h2 id="day-notes-heading" style={{ fontSize: typeSize.section, fontWeight: 700, color: colors.ink }}>
         Notes for tonight’s retro
       </h2>
       <form
-        className="flex gap-1.5"
+        style={{ display: 'flex', gap: focusSize.buttonGap }}
         onSubmit={event => {
           event.preventDefault();
           void submit(false);
@@ -61,49 +65,60 @@ export function DayNotesPanel({ uid, today }: { uid: string; today: string }) {
             setDraft(event.target.value);
             setFeedback(undefined);
           }}
-          className="min-w-0 flex-1 rounded-lg border border-[#E7E3DF] bg-white px-3 py-2 text-base sm:text-[13px]"
+          style={{
+            minWidth: 0, flex: 1, borderRadius: radius.button, border: `1px solid ${colors.controlBorder}`,
+            background: colors.surface, color: colors.ink, padding: focusSize.inputPadding, fontSize: focusSize.input,
+          }}
         />
         <button
           type="submit"
           disabled={saving || !draft.trim()}
-          className="rounded-lg border border-[#E7E3DF] bg-white px-3 text-[13px] disabled:opacity-50"
+          style={{
+            border: `1px solid ${colors.controlBorder}`, borderRadius: radius.button, background: colors.paper,
+            color: colors.ink, fontSize: focusSize.label, fontWeight: 600, padding: focusSize.buttonPadding,
+            opacity: saving || !draft.trim() ? 0.5 : 1,
+          }}
         >
           Add
         </button>
       </form>
-      <div className="mt-1 text-xs text-[#6b7280]">
+      <div style={{ color: colors.ink3, fontSize: typeSize.meta }}>
         Is it a task, not a note?{' '}
         <button
           type="button"
           disabled={saving || !draft.trim()}
           onClick={() => void submit(true)}
-          className="text-[#B4443A] underline disabled:opacity-50"
+          style={{
+            color: colors.ink, fontWeight: 600, textDecoration: 'underline',
+            opacity: saving || !draft.trim() ? 0.5 : 1,
+          }}
         >
           Send it to the Inbox
         </button>
         {feedback && (
-          <span role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-[#B4443A]' : undefined}>
+          <span role={feedback.error ? 'alert' : 'status'} style={{ color: feedback.error ? colors.red : colors.ink2 }}>
             {' '}{feedback.text}
           </span>
         )}
       </div>
-      <div className="mt-2.5">
+      <div style={{ borderTop: `1px solid ${colors.lineSoft}`, paddingTop: focusSize.contentGap }}>
         {notes?.failed ? (
-          <p role="alert" className="text-[13px] text-[#B4443A]">Couldn’t load today’s notes.</p>
+          <p role="alert" style={{ fontSize: focusSize.label, color: colors.red }}>Couldn’t load today’s notes.</p>
         ) : notes?.entries.length === 0 ? (
-          <p className="text-[13px] text-[#6b7280]">Nothing yet today.</p>
+          <p style={{ fontSize: focusSize.label, color: colors.ink3 }}>Nothing yet today.</p>
         ) : notes && (
           <ul>
             {notes.entries.map(entry => {
               const time = entry.at.toDate();
               return (
-                <li key={entry.id} className="flex gap-2.5 border-b border-[#EFEDEB] py-1.5">
-                  <time dateTime={time.toISOString()} className="basis-16 shrink-0 text-xs text-[#6b7280]">
+                <li key={entry.id} style={{ display: 'flex', gap: focusSize.contentGap, borderBottom: `1px solid ${colors.lineSoft}`, paddingBlock: radius.chip }}>
+                  <time dateTime={time.toISOString()} style={{ flexBasis: focusSize.notesTimeWidth, flexShrink: 0, fontSize: typeSize.meta, color: colors.ink3 }}>
                     {time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                   </time>
-                  <span className={`min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere] ${
-                    entry.kind === 'done' ? 'text-[#1E5631]' : entry.kind === 'note' ? 'text-[#1D212B]' : 'text-[#6b7280]'
-                  }`}>
+                  <span style={{
+                    minWidth: 0, flex: 1, fontSize: focusSize.label, overflowWrap: 'anywhere',
+                    color: entry.kind === 'note' || entry.kind === 'done' ? colors.ink : colors.ink3,
+                  }}>
                     {entry.text}
                   </span>
                 </li>

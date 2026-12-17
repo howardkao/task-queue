@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
-import { moveTaskInManualOrder, sortTasksByDueTier, type getTaskDueInfo } from '@task-queue/shared';
+import { decodePlacementOnDay, moveTaskInManualOrder, sortTasksByDueTier, type getTaskDueInfo } from '@task-queue/shared';
 import type { Task, Investment } from '../../types';
 import { TaskEditPanel } from '../shared/TaskEditPanel';
 import { useCompleteTask, useIceboxTask } from '../../hooks/useTasks';
@@ -15,12 +15,15 @@ import { TaskRowMeta } from '../shared/TaskRowMeta';
 import { InlineEditableTitle, type InlineEditableTitleHandle } from '../shared/InlineEditableTitle';
 import { onExpandedTaskHeaderBackgroundClick } from '../shared/expandedTaskHeader';
 import { TaskCollapsedSharingIndicator } from '../shared/TaskCollapsedSharingIndicator';
+import { colors, typeSize, sidebarSize } from '../../theme/tokens';
+import { formatHourMinute } from './dayCalendarUtils';
 import { formatLastCompletedLabel } from '@/lib/firestoreTime';
 
 interface PlacedTaskInfo {
   startHour: number;
   duration: number;
   date: string;
+  allDay?: boolean;
 }
 
 interface TaskSidebarProps {
@@ -82,7 +85,7 @@ export function TaskSidebar({
     const result: { key: string; investmentId: string | null; name: string; tasks: Task[] }[] = [];
     const orphans = byInvestment.get(null);
     if (orphans && orphans.length > 0) {
-      result.push({ key: '__uncategorized', investmentId: null, name: '(uncategorized)', tasks: orphans });
+      result.push({ key: '__uncategorized', investmentId: null, name: 'Uncategorized', tasks: orphans });
     }
     for (const inv of investments) {
       const group = byInvestment.get(inv.id);
@@ -256,7 +259,13 @@ export function TaskSidebar({
           </button>
           {!collapsedGroups[group.key] && sortTasksByDueTier(group.tasks, (task) => dueById.get(task.id) ?? null).map((task, idx) => {
             const isEditing = expandedTaskId === task.id;
-            const isPlaced = !!placedTasks[task.id];
+            const placement = placedTasks[task.id];
+            const decoded = placement && decodePlacementOnDay(placement, placement.date);
+            const isPlaced = !!decoded;
+            const placedLabel = decoded && [
+              new Date(`${decoded.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' }),
+              !decoded.allDay && formatHourMinute(decoded.startHour).replace(/(am|pm)$/, (period) => ` ${period.toUpperCase()}`),
+            ].filter(Boolean).join(' ');
             const prevStr = task.lastOccurrenceCompletedAt
               ? `last completed ${formatLastCompletedLabel(task.lastOccurrenceCompletedAt)}`
               : null;
@@ -281,14 +290,14 @@ export function TaskSidebar({
                   onDrop={(e) => handleDropOnGroup(e, group.key, group.tasks, task.id, idx)}
                   onDragEnd={handleDragEnd}
                   style={{
-                    borderTop: '1px solid #EFEDEB',
+                    borderTop: `1px solid ${colors.lineSoft}`,
                     cursor: 'grab',
-                    background: isPlaced ? '#F9F7F6' : '#fff',
+                    background: isPlaced ? colors.placedRowTint : colors.surface,
                     opacity: dragState?.taskId === task.id ? 0.4 : undefined,
                   }}
                 >
                   <div
-                    style={{ ...cardInner, padding: '8px 10px' }}
+                    style={{ ...cardInner, padding: sidebarSize.rowPadding, minHeight: sidebarSize.rowMinHeight, boxSizing: 'border-box' }}
                     onClick={(e) =>
                       onExpandedTaskHeaderBackgroundClick(e, isEditing, () =>
                         onExpandedTaskIdChange(null),
@@ -304,14 +313,14 @@ export function TaskSidebar({
                           ref={titleEditorRef}
                           taskId={task.id}
                           initialTitle={task.title}
-                          style={{ ...titleStyle, color: isPlaced ? '#9ca3af' : '#1D212B' }}
+                          style={{ ...titleStyle, color: colors.ink, fontSize: typeSize.body }}
                         />
                       ) : (
                         <>
-                          <span style={{ ...titleStyle, color: isPlaced ? '#9ca3af' : '#1D212B' }}>
+                          <span style={{ ...titleStyle, color: colors.ink, fontSize: typeSize.body }}>
                             {task.title}
                           </span>
-                          <TaskRowMeta task={task} due={dueById.get(task.id)} prevCompletedLabel={prevStr} />
+                          <TaskRowMeta task={task} due={dueById.get(task.id)} prevCompletedLabel={prevStr} placedLabel={placedLabel} />
                         </>
                       )}
                     </div>
@@ -355,10 +364,10 @@ export function TaskSidebar({
 const groupBox: React.CSSProperties = {
   breakInside: 'avoid',
   marginBottom: '12px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '10px',
+  border: `1px solid ${colors.line}`,
+  borderRadius: sidebarSize.groupRadius,
   overflow: 'hidden',
-  background: '#fff',
+  background: colors.surface,
 };
 
 const groupHeaderButton: React.CSSProperties = {
@@ -367,7 +376,7 @@ const groupHeaderButton: React.CSSProperties = {
   alignItems: 'center',
   gap: '6px',
   border: 'none',
-  background: '#FAF8F5',
+  background: colors.surface,
   padding: '7px 10px',
   textAlign: 'left',
   cursor: 'pointer',
@@ -376,31 +385,29 @@ const groupHeaderButton: React.CSSProperties = {
 const groupHeader: React.CSSProperties = {
   minWidth: 0,
   overflowWrap: 'anywhere',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  color: '#6b7280',
-  fontWeight: 600,
+  fontSize: typeSize.group,
+  color: colors.ink,
+  fontWeight: 700,
 };
 
 const groupCount: React.CSSProperties = {
   marginLeft: 'auto',
   flexShrink: 0,
-  fontSize: '10px',
+  fontSize: typeSize.meta,
   fontWeight: 500,
-  color: '#9ca3af',
+  color: colors.ink3,
 };
 
 const groupCaret: React.CSSProperties = {
   width: '10px',
   textAlign: 'center',
-  color: '#6b7280',
+  color: colors.ink3,
   fontSize: '11px',
 };
 
 const emptyStyle: React.CSSProperties = {
   padding: '20px',
-  color: '#9ca3af',
+  color: colors.ink3,
   fontStyle: 'italic',
   fontSize: '14px',
   textAlign: 'center',
@@ -408,7 +415,7 @@ const emptyStyle: React.CSSProperties = {
 
 const dropIndicatorLine: React.CSSProperties = {
   height: '3px',
-  background: '#EA6657',
+  background: colors.ink,
   borderRadius: '2px',
   margin: '2px 0',
 };

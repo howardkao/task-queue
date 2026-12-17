@@ -46,8 +46,8 @@ import {
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
 import { getZoneChrome } from '../../theme/calendarFeedPalette';
-import { colors, radius, typeSize, calendarSize, calendarToolbarButton } from '../../theme/tokens';
-import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { colors, radius, typeSize, calendarSize, calendarToolbarButton, shadow, sidebarSize } from '../../theme/tokens';
+import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 
 /** Height of the sticky "Now" bar above the day grids, and the gap below it. */
 const NOW_BAR_HEIGHT_PX = 34;
@@ -241,7 +241,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   // Derived map for easy lookup
   const placedTasksMap = useMemo(() => {
-    const map: Record<string, { date: string; startHour: number; duration: number }> = {};
+    const map: Record<string, { date: string; startHour: number; duration: number; allDay?: boolean }> = {};
     [...allListTasks, ...dueSoonTasks, ...routineTasks].forEach(t => {
       if (t.placement) {
         map[t.id] = t.placement;
@@ -506,7 +506,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     <button
       type="button"
       onClick={onOpenInbox}
-      className="block rounded text-left text-xs font-medium text-[#B4443A] hover:underline"
+      className="hover:underline"
+      style={{ background: colors.surface, color: colors.ink, border: `1px solid ${colors.controlBorder}`, borderRadius: radius.pill, padding: sidebarSize.inboxPadding, fontSize: typeSize.meta, fontWeight: 600 }}
     >
       {inboxCount} in Inbox
     </button>
@@ -552,7 +553,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           <div style={{ marginTop: '8px' }}>
             {scopedInboxTasks.map(task => {
               return (
-                <div key={task.id} style={listCardStyle}>
+                <div key={task.id} style={{ ...listCardStyle, background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.card }}>
                   <div
                     style={{
                       ...listCardInnerStyle,
@@ -564,6 +565,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                     <div
                       style={{
                         ...listCardTitleStyle,
+                        color: colors.ink,
+                        fontSize: typeSize.body,
                         width: '100%',
                         minWidth: 0,
                         whiteSpace: 'normal',
@@ -625,10 +628,9 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             flex: 1,
             minWidth: 0,
             display: 'flex',
-            border: '1px solid #E7E3DF',
-            borderRadius: '12px',
-            overflow: 'hidden',
-            background: '#F2F0ED',
+            borderRadius: radius.card,
+            padding: sidebarSize.segmentPadding,
+            background: colors.segmentedTrack,
           }}
         >
           {(['vital', 'other'] as const).map((mode) => {
@@ -654,19 +656,23 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   textAlign: 'center',
                   padding: '8px',
                   cursor: 'pointer',
-                  fontSize: '14px',
-                  color: selected ? '#fff' : '#1D212B',
-                  background: selected ? '#EA6657' : 'transparent',
+                  fontSize: typeSize.body,
+                  color: colors.ink,
+                  background: selected ? colors.surface : 'transparent',
+                  boxShadow: selected ? shadow.segmented : undefined,
                   fontWeight: selected ? 700 : 500,
                   userSelect: 'none',
                   transition: 'all 0.2s ease',
-                  borderRadius: '12px',
+                  borderRadius: radius.button,
                 }}
               >
+                {mode === 'vital' && <Star size={sidebarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: sidebarSize.starGap }} />}
                 {mode === 'vital' ? 'Vital' : 'Other'}
                 {counts && (
-                  <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 600, color: selected ? '#fff' : overdue ? '#B4443A' : '#A15C07' }}>
-                    {counts}
+                  <span style={{ marginLeft: '6px', fontSize: typeSize.meta, fontWeight: 600, color: overdue ? colors.red : colors.amber }}>
+                    {overdue > 0 && <span style={{ color: colors.red }}>{overdue} overdue</span>}
+                    {overdue > 0 && due > 0 && ', '}
+                    {due > 0 && <span style={{ color: colors.amber }}>{due} due</span>}
                   </span>
                 )}
               </button>
@@ -785,7 +791,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               {inboxLink}
               {unplacedDueCount > 0 && (
                 <button type="button" onClick={() => setDrawerOpen(true)} style={mobileDueBannerStyle}>
-                  <span>{unplacedDueCount} due or overdue</span>
+                  <span style={{ color: colors.amber }}>{unplacedDueCount} due or overdue</span>
                   <span aria-hidden>View ›</span>
                 </button>
               )}
@@ -979,6 +985,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             ref={listPaneScrollRef}
             style={{
               width: `${listPaneWidth}px`,
+              background: colors.paper,
               flexShrink: 0,
               minHeight: 0,
               padding: '12px 16px',
@@ -1046,10 +1053,10 @@ const mobileDueBannerStyle: React.CSSProperties = {
   width: '100%',
   minHeight: '40px',
   padding: '8px 14px',
-  border: '1px solid #F3C9C4',
+  border: `1px solid ${colors.controlBorder}`,
   borderRadius: '12px',
-  background: '#FDF1EF',
-  color: '#B4443A',
+  background: colors.surface,
+  color: colors.ink,
   fontSize: '13px',
   fontWeight: 600,
   fontFamily: 'inherit',
@@ -1074,20 +1081,20 @@ const navBtnDisabled: React.CSSProperties = {
 /** Importance triage: idle state (both Vital and Other use this when unset). */
 const triageImportanceIdleStyle: React.CSSProperties = {
   padding: '4px 10px',
-  border: '1px solid #D4CFC9',
+  border: `1px solid ${colors.controlBorder}`,
   borderRadius: '999px',
   background: 'transparent',
   cursor: 'pointer',
   fontSize: '12px',
   fontWeight: 600,
-  color: '#5c6470',
+  color: colors.ink2,
   fontFamily: 'inherit',
   transition: 'all 0.15s ease',
   flexShrink: 0,
 };
 
 const triageImportanceVitalActiveStyle: React.CSSProperties = {
-  background: '#EA6657',
-  borderColor: '#EA6657',
-  color: '#fff',
+  background: colors.coralSolid,
+  borderColor: colors.coral,
+  color: colors.surface,
 };

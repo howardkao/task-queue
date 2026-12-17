@@ -1,3 +1,4 @@
+import { colors, typeSize } from '../../theme/tokens';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -57,15 +58,14 @@ export function TaskRecurrenceSection({
     : [...USUAL_DURATION_OPTIONS_MIN, usualDurationMin].sort((a, b) => a - b);
   return (
     <div className="mb-4">
-      <label className="block text-[11px] font-medium text-foreground mb-2">
-        Recurrence
-      </label>
+      <div className="mb-2" style={{ fontSize: typeSize.meta, fontWeight: 700, color: colors.ink3 }}>Repeats</div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <select
-          value={recMode}
+          aria-label="Repeats"
+            value={recMode}
           onChange={(e) => onRecModeChange(e.target.value as RecurrenceMode)}
           className={cn(
-            'h-8 px-3 text-[13px] rounded-md appearance-none',
+            'h-8 px-3 text-[13px] rounded-lg appearance-none',
             'bg-card border border-input text-foreground',
             'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
             'transition-all duration-150',
@@ -83,7 +83,7 @@ export function TaskRecurrenceSection({
           type="button"
           onClick={onRemoveRecurrence}
           className="p-1.5 text-foreground/60 hover:text-foreground transition-colors"
-          title="Remove recurrence"
+          title="Remove recurrence" aria-label="Remove recurrence"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -116,19 +116,21 @@ export function TaskRecurrenceSection({
           <input
             type="number"
             min={1}
+            aria-label="Repeat interval"
             value={periodicallyValue}
             onChange={(e) => onPeriodicallyValueChange(Math.max(1, parseInt(e.target.value, 10) || 1))}
             className={cn(
-              'w-14 h-8 px-2 text-[13px] text-center rounded-md',
+              'w-14 h-8 px-2 text-[13px] text-center rounded-lg',
               'bg-card border border-input text-foreground',
               'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
             )}
           />
           <select
+            aria-label="Repeat unit"
             value={periodicallyUnit}
             onChange={(e) => onPeriodicallyUnitChange(e.target.value as 'hours' | 'days' | 'weeks')}
             className={cn(
-              'h-8 px-3 text-[13px] rounded-md appearance-none',
+              'h-8 px-3 text-[13px] rounded-lg appearance-none',
               'bg-card border border-input text-foreground',
               'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
             )}
@@ -149,21 +151,23 @@ export function TaskRecurrenceSection({
               type="number"
               min={1}
               max={26}
+              aria-label="Repeat interval"
               value={customInterval}
               onChange={(e) =>
                 onCustomIntervalChange(Math.min(26, Math.max(1, parseInt(e.target.value, 10) || 1)))
               }
               className={cn(
-                'w-14 h-8 px-2 text-[13px] text-center rounded-md',
+                'w-14 h-8 px-2 text-[13px] text-center rounded-lg',
                 'bg-card border border-input text-foreground',
                 'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
               )}
             />
             <select
+              aria-label="Repeat unit"
               value={customUnit}
               onChange={(e) => onCustomUnitChange(e.target.value as 'weekly' | 'monthly')}
               className={cn(
-                'h-8 px-3 text-[13px] rounded-md appearance-none',
+                'h-8 px-3 text-[13px] rounded-lg appearance-none',
                 'bg-card border border-input text-foreground',
                 'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
               )}
@@ -206,7 +210,7 @@ export function TaskRecurrenceSection({
               onChange={(e) => onUsualStartChange(e.target.value)}
               aria-label="Usual start time"
               className={cn(
-                'h-8 px-2 text-[13px] rounded-md',
+                'h-8 px-2 text-[13px] rounded-lg',
                 'bg-card border border-input text-foreground',
                 'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
               )}
@@ -219,7 +223,7 @@ export function TaskRecurrenceSection({
                   onChange={(e) => onUsualDurationChange(parseInt(e.target.value, 10))}
                   aria-label="Usual duration"
                   className={cn(
-                    'h-8 px-3 text-[13px] rounded-md appearance-none',
+                    'h-8 px-3 text-[13px] rounded-lg appearance-none',
                     'bg-card border border-input text-foreground',
                     'focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring',
                   )}
@@ -232,7 +236,7 @@ export function TaskRecurrenceSection({
                   type="button"
                   onClick={() => onUsualStartChange('')}
                   className="p-1.5 text-foreground/60 hover:text-foreground transition-colors"
-                  title="Remove usual time"
+                  title="Remove usual time" aria-label="Remove usual time"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

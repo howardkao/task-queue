@@ -1,3 +1,4 @@
+import { colors, radius, shadow, typeSize, sidebarSize } from '../../theme/tokens';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, RefObject } from 'react';
 import { localDayKey } from '@task-queue/shared';
@@ -97,15 +98,15 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
         right: 0, left: isMobile ? 0 : undefined,
         width: isMobile ? undefined : '440px', maxWidth: isMobile ? undefined : 'calc(100vw - 24px)',
         maxHeight: 'calc(100dvh - 76px)', overflowY: 'auto', boxSizing: 'border-box',
-        background: '#fff', border: '1px solid #E7E3DF', borderRadius: '12px',
-        boxShadow: '0 14px 36px rgba(29,33,43,0.16)', padding: '14px', zIndex: 80,
+        background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.card,
+        boxShadow: shadow.card, padding: '14px', zIndex: 80,
         display: 'grid', gap: '10px', colorScheme: 'light',
       }}
     >
       <label
         id="header-add-title-label"
         htmlFor="header-add-title"
-        style={{ ...hintStyle, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}
+        style={{ ...hintStyle, fontWeight: 600, fontSize: typeSize.section }}
       >
         New task
       </label>
@@ -117,13 +118,13 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
         value={title}
         onChange={event => setTitle(event.target.value)}
         placeholder="What came up?"
-        style={{ ...fieldStyle, padding: '10px 12px', fontSize: isMobile ? '16px' : '15px' }}
+        style={{ ...fieldStyle, padding: '10px 12px', fontSize: isMobile ? sidebarSize.mobileInput : typeSize.section }}
       />
       {!showDetails && (
         <button
           type="button"
           onClick={() => setShowDetails(true)}
-          style={{ ...buttonStyle, justifySelf: 'start', border: 'none', padding: 0, color: '#6A7181' }}
+          style={{ ...buttonStyle, justifySelf: 'start', border: 'none', padding: 0, color: colors.ink3 }}
         >
           + Add details: notes, due date, where it goes
         </button>
@@ -138,7 +139,7 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
               value={notes}
               onChange={event => setNotes(event.target.value)}
               placeholder="Optional"
-              style={{ ...fieldStyle, fontSize: isMobile ? '16px' : '13px', minHeight: '54px', resize: 'vertical' }}
+              style={{ ...fieldStyle, fontSize: isMobile ? sidebarSize.mobileInput : typeSize.body, minHeight: '54px', resize: 'vertical' }}
             />
           </div>
           <div role="group" aria-labelledby="header-add-due-label" style={fieldGroupStyle}>
@@ -151,7 +152,7 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
                   aria-pressed={due === option}
                   onClick={() => setDue(due === option ? null : option)}
                   style={{
-                    ...buttonStyle, padding: '4px 10px', borderRadius: '999px',
+                    ...buttonStyle, padding: '4px 10px', borderRadius: radius.pill,
                     ...(due === option ? darkButtonStyle : {}),
                   }}
                 >
@@ -164,14 +165,14 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
                   aria-label="Due date"
                   value={pickedDate}
                   onChange={event => setPickedDate(event.target.value)}
-                  style={{ ...fieldStyle, padding: '3px 6px', fontSize: isMobile ? '16px' : '12px' }}
+                  style={{ ...fieldStyle, padding: '3px 6px', fontSize: isMobile ? sidebarSize.mobileInput : typeSize.meta }}
                 />
               )}
             </div>
           </div>
           <div role="group" aria-labelledby="header-add-destination-label" style={fieldGroupStyle}>
             <span id="header-add-destination-label" style={labelStyle}>Goes to</span>
-            <div style={{ display: 'flex', gap: '2px', padding: '3px', background: '#F2F0ED', borderRadius: '9px' }}>
+            <div style={{ display: 'flex', gap: '2px', padding: '3px', background: colors.segmentedTrack, borderRadius: radius.button }}>
               {destinationOptions.map(option => (
                 <button
                   key={option}
@@ -180,8 +181,9 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
                   onClick={() => setDestination(option)}
                   style={{
                     ...buttonStyle, flex: 1, border: 'none', padding: '6px 8px', fontWeight: 500,
-                    background: destination === option ? '#fff' : 'transparent',
-                    color: destination === option ? '#1D212B' : '#6A7181',
+                    background: destination === option ? colors.surface : 'transparent',
+                    color: colors.ink,
+                    boxShadow: destination === option ? shadow.segmented : undefined,
                   }}
                 >
                   {option}
@@ -210,17 +212,17 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
 }
 
 const buttonStyle: CSSProperties = {
-  border: '1px solid #E7E3DF', borderRadius: '8px', background: '#fff',
-  padding: '7px 12px', fontFamily: 'inherit', fontSize: '12px', color: '#1D212B', cursor: 'pointer',
+  border: `1px solid ${colors.controlBorder}`, borderRadius: radius.button, background: colors.surface,
+  padding: '7px 12px', fontFamily: 'inherit', fontSize: typeSize.meta, color: colors.ink, cursor: 'pointer',
 };
 const darkButtonStyle: CSSProperties = {
-  background: '#1D212B', borderColor: '#1D212B', color: '#fff',
+  background: colors.ink, borderColor: colors.ink, color: colors.surface,
 };
 const fieldStyle: CSSProperties = {
-  border: '1px solid #E7E3DF', borderRadius: '8px', padding: '8px 10px',
-  background: '#fff', color: '#1D212B', fontFamily: 'inherit', minWidth: 0,
+  border: `1px solid ${colors.controlBorder}`, borderRadius: radius.button, padding: '8px 10px',
+  background: colors.surface, color: colors.ink, fontFamily: 'inherit', minWidth: 0,
 };
-const labelStyle: CSSProperties = { fontSize: '12px', fontWeight: 500, color: '#4B5262' };
-const hintStyle: CSSProperties = { fontSize: '11px', color: '#6A7181' };
+const labelStyle: CSSProperties = { fontSize: typeSize.meta, fontWeight: 500, color: colors.ink2 };
+const hintStyle: CSSProperties = { fontSize: typeSize.meta, color: colors.ink3 };
 const fieldGroupStyle: CSSProperties = { display: 'grid', gap: '4px' };
-const sectionStyle: CSSProperties = { borderTop: '1px solid #EFEDEB', paddingTop: '10px' };
+const sectionStyle: CSSProperties = { borderTop: `1px solid ${colors.lineSoft}`, paddingTop: '10px' };

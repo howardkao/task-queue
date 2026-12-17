@@ -1,5 +1,5 @@
 import { RefreshCw, Settings, LoaderCircle } from 'lucide-react';
-import { colors, calendarSize, calendarToolbarButton } from '../../theme/tokens';
+import { colors, calendarSize, calendarToolbarButton, focusSize, radius, typeSize, shadow } from '../../theme/tokens';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodePlacementOnDay, localDayKey } from '@task-queue/shared';
 import { journalTodayAction } from '../../api/dayNotes';
@@ -17,7 +17,7 @@ import {
 import { useIsMobile } from '../../hooks/useViewport';
 import { firestoreTimeToMs } from '../../lib/firestoreTime';
 import { usePendingCompletes } from '../../lib/pendingComplete';
-import { CALENDAR_FEED_PALETTE, hslAlpha, hsl, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
+import { getZoneChrome } from '../../theme/calendarFeedPalette';
 import { CalendarSettingsDrawer, useCalendarHours } from '../TodayView/CalendarSettingsDrawer';
 import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
@@ -29,15 +29,26 @@ import { useCalendarTaskPlacement } from '../TodayView/useCalendarTaskPlacement'
 import { DayNotesPanel } from './DayNotesPanel';
 
 const buttonStyle: React.CSSProperties = {
-  border: '1px solid #E7E3DF',
-  borderRadius: '8px',
-  background: '#fff',
-  color: '#1D212B',
+  border: 0,
+  borderRadius: radius.button,
+  background: colors.surface,
+  color: colors.ink,
   fontFamily: 'inherit',
-  fontSize: '13px',
-  padding: '6px 12px',
-  cursor: 'pointer',
+  fontSize: focusSize.label,
+  fontWeight: 600,
+  padding: focusSize.buttonPadding,
 };
+
+function formatZoneRange(start: number, end: number) {
+  const format = (hour: number) => {
+    const minutes = Math.round(hour * 60);
+    const date = new Date(Date.UTC(2000, 0, 1, 0, minutes));
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+  };
+  const from = format(start);
+  const to = format(end);
+  return `${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} – ${to}`;
+}
 
 export function FocusView() {
   const isMobile = useIsMobile();
@@ -152,11 +163,14 @@ export function FocusView() {
       : startHour <= hour && end > hour;
   }).sort((a, b) => a.placement.startHour - b.placement.startHour);
   const firstEnd = Math.min(...nowTasks.map(({ placement }) => placement.startHour + placement.duration));
-  const nowTitle = current
-    ? `${current.title} until ${formatHourMinute(current.startHour + current.duration)}`
-    : Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : null;
-  const zoneColor = CALENDAR_FEED_PALETTE[normalizeFeedColorId(current?.color)];
-  const taskChrome = { background: hslAlpha(CALENDAR_FEED_PALETTE.high.bg, 0.78), border: `1px dashed ${hsl(CALENDAR_FEED_PALETTE.high.foreground)}` };
+  const nowTitle = current?.title ?? (Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : 'Nothing scheduled right now');
+  const currentChrome = current ? getZoneChrome(current.color) : null;
+  const nextChrome = next ? getZoneChrome(next.color) : null;
+  const elapsedPercent = current ? Math.round(((hour - current.startHour) / current.duration) * 100) : 0;
+  const nextTaskCount = next ? placements.filter(({ placement, completed }) =>
+    !completed && !placement.allDay && placement.startHour < next.startHour + next.duration
+    && placement.startHour + placement.duration > next.startHour,
+  ).length : 0;
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -189,58 +203,73 @@ export function FocusView() {
   return (
     <div style={{
       height: '100%',
-      maxWidth: '980px',
+      maxWidth: focusSize.maxWidth,
       marginInline: 'auto',
+      padding: isMobile ? focusSize.phonePadding : focusSize.gap,
+      gap: focusSize.gap,
       display: 'flex',
-      flexDirection: isMobile ? 'column' : 'row-reverse',
+      flexDirection: isMobile ? 'column' : 'row',
       overflow: isMobile ? 'auto' : 'hidden',
       background: colors.paper,
+      boxSizing: 'border-box',
     }}>
       <aside style={{
-        flex: isMobile ? '0 0 auto' : '0 1 460px',
-        minWidth: isMobile ? 0 : '340px',
-        padding: isMobile ? '12px' : '18px 20px',
-        background: '#fff',
-        borderLeft: isMobile ? undefined : '1px solid #E7E3DF',
+        flex: isMobile ? '0 0 auto' : '3 1 0',
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: focusSize.cardGap,
         overflow: isMobile ? undefined : 'auto',
-        boxSizing: 'border-box',
       }}>
-        <section aria-labelledby="focus-now-heading" style={{ border: '1px solid #E7E3DF', borderRadius: '12px', overflow: 'hidden' }}>
-          <div style={{
-            display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px',
-            padding: '10px 14px', background: hsl(zoneColor.bg),
-          }}>
-            <h2 id="focus-now-heading" style={{ margin: 0, fontSize: '11px', color: '#B4443A', textTransform: 'uppercase' }}>Now</h2>
-            {nowTitle && <strong style={{ fontSize: '15px' }}>{nowTitle}</strong>}
-            {next && (
-              <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#5c6470' }}>
-                next: {next.title} at {formatHourMinute(next.startHour)}
-              </span>
-            )}
+        <h1 style={{ fontSize: typeSize.display, fontWeight: 700, color: colors.ink, flexShrink: 0 }}>
+          {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+        </h1>
+        <section aria-labelledby="focus-now-heading" style={{
+          background: currentChrome?.currentBackground ?? colors.surface,
+          color: currentChrome?.titleColor ?? colors.ink,
+          borderRadius: radius.now,
+          padding: isMobile ? focusSize.gap : focusSize.nowPadding,
+          display: 'flex', flexDirection: 'column', gap: focusSize.contentGap, flexShrink: 0,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap }}>
+            <h2 id="focus-now-heading" style={{ fontSize: focusSize.label, fontWeight: 700, letterSpacing: focusSize.labelSpacing, textTransform: 'uppercase' }}>Now</h2>
+            {current && <>
+              <strong style={{ fontSize: typeSize.section, fontWeight: 600 }}>{Math.max(0, Math.round((current.startHour + current.duration - hour) * 60))} min left</strong>
+              <span style={{ marginLeft: 'auto', fontSize: typeSize.section }}>{formatZoneRange(current.startHour, current.startHour + current.duration)}</span>
+            </>}
           </div>
-          <div style={{ display: 'grid', gap: '10px', padding: '12px 14px' }}>
+          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, overflowWrap: 'anywhere' }}>{nowTitle}</div>
+          {currentChrome && (
+            <div role="img" aria-label={`${elapsedPercent} percent of this block has passed`} style={{
+              height: focusSize.progressHeight, borderRadius: radius.pill, background: colors.translucentSurface, overflow: 'hidden',
+            }}>
+              <div style={{ width: `${elapsedPercent}%`, height: '100%', background: currentChrome.titleColor, borderRadius: radius.pill }} />
+            </div>
+          )}
+          <div style={{ display: 'grid', gap: focusSize.contentGap }}>
             {nowTasks.length === 0 && (
-              <div style={{ color: '#6b7280', fontSize: '13px' }}>Nothing planned for this block.</div>
+              <div style={{ fontSize: focusSize.emptyText }}>Nothing planned for this block.</div>
             )}
             {nowTasks.map(({ task, placement, routine }) => {
               const sendingBack = sendBack.isPending && sendBack.variables?.id === task.id;
               return (
                 <div key={task.id} style={{
-                  border: taskChrome.border, background: taskChrome.background, borderRadius: '10px', padding: '12px 14px',
+                  border: `1px solid ${colors.line}`, background: colors.surface, color: colors.ink,
+                  borderRadius: radius.button, padding: focusSize.taskPadding, boxShadow: shadow.card,
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px' }}>
-                    <strong style={{ flex: 1, overflowWrap: 'anywhere' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.buttonGap }}>
+                    <strong style={{ flex: 1, overflowWrap: 'anywhere', fontSize: typeSize.body, fontWeight: 600 }}>
                       {routine && <span aria-label="Routine">↻ </span>}{task.title}
                     </strong>
-                    <span style={{ fontSize: '12px', color: '#5c6470', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: typeSize.meta, color: colors.ink3, whiteSpace: 'nowrap' }}>
                       {formatHourMinute(placement.startHour)}–{formatHourMinute(placement.startHour + placement.duration)}
                     </span>
                   </div>
-                  {task.notes && <div style={{ fontSize: '12px', color: '#4b5563', marginTop: '4px', overflowWrap: 'anywhere' }}>{task.notes}</div>}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                  {task.notes && <div style={{ fontSize: typeSize.meta, color: colors.ink2, marginTop: focusSize.smallGap, overflowWrap: 'anywhere' }}>{task.notes}</div>}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: focusSize.buttonGap, marginTop: focusSize.contentGap }}>
                     <button
                       type="button"
-                      style={{ ...buttonStyle, background: '#1D212B', color: '#fff', borderColor: '#1D212B' }}
+                      style={{ ...buttonStyle, background: colors.ink, color: colors.surface, opacity: sendingBack ? 0.5 : 1 }}
                       disabled={sendingBack}
                       onClick={() => completeFromToday(task.id)}
                     >
@@ -248,7 +277,7 @@ export function FocusView() {
                     </button>
                     <button
                       type="button"
-                      style={buttonStyle}
+                      style={{ ...buttonStyle, opacity: sendBack.isPending ? 0.5 : 1 }}
                       disabled={sendBack.isPending}
                       onClick={() => sendBackFromToday(task.id, task.title)}
                     >
@@ -260,15 +289,36 @@ export function FocusView() {
             })}
           </div>
         </section>
-        <div data-today-notes-slot>
+        {next && nextChrome && (
+          <section aria-labelledby="focus-next-heading" style={{
+            background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.now,
+            padding: isMobile ? focusSize.gap : focusSize.nextPadding, display: 'flex', gap: focusSize.gap, flexShrink: 0,
+          }}>
+            <div aria-hidden="true" style={{ width: focusSize.nextStripe, flexShrink: 0, borderRadius: radius.pill, background: nextChrome.currentBackground }} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: focusSize.smallGap }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap, color: nextChrome.titleColor }}>
+                <h2 id="focus-next-heading" style={{ fontSize: typeSize.meta, fontWeight: 700, letterSpacing: focusSize.labelSpacing, textTransform: 'uppercase' }}>Next</h2>
+                <span style={{ fontSize: typeSize.body, fontWeight: 600 }}>in {Math.max(0, Math.round((next.startHour - hour) * 60))} min</span>
+              </div>
+              <div style={{ fontSize: typeSize.next, fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere', color: colors.ink }}>{next.title}</div>
+              <div style={{ fontSize: typeSize.body, color: colors.ink2 }}>
+                {formatZoneRange(next.startHour, next.startHour + next.duration)} · {nextTaskCount ? `${nextTaskCount} planned` : 'nothing planned'}
+              </div>
+            </div>
+          </section>
+        )}
+        <div data-today-notes-slot style={{ flexShrink: 0 }}>
           {user && <DayNotesPanel key={user.uid} uid={user.uid} today={today} />}
         </div>
       </aside>
 
       <section aria-label="Today's calendar" style={{
-        display: 'flex', flexDirection: 'column', flex: isMobile ? '0 0 auto' : 1, minWidth: 0, minHeight: 0, padding: '12px',
+        display: 'flex', flexDirection: 'column', flex: isMobile ? '0 0 auto' : '2 1 0', minWidth: 0, minHeight: 0,
+        maxWidth: isMobile ? undefined : focusSize.calendarMaxWidth,
+        background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.card,
       }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginBottom: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: focusSize.buttonGap, padding: focusSize.toolbarPadding, borderBottom: `1px solid ${colors.lineSoft}` }}>
+          <h2 style={{ flex: 1, fontSize: typeSize.section, fontWeight: 700, color: colors.ink }}>Rest of today</h2>
           <button
             type="button"
             aria-label="Refresh Calendar"
@@ -286,7 +336,7 @@ export function FocusView() {
           )}
         </div>
         {!calendarQuery.isConfigured && (
-          <div style={{ marginBottom: '8px', fontSize: '12px', color: '#6b7280', textAlign: 'right' }}>
+          <div style={{ padding: focusSize.buttonGap, fontSize: typeSize.meta, color: colors.ink3, textAlign: 'right' }}>
             Showing sample calendar events.
           </div>
         )}
