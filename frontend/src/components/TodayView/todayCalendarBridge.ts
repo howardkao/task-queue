@@ -76,13 +76,41 @@ export function getCalendarEventsForDay(
   });
 }
 
-/** The current timed zone and the first zone that begins at or after it. */
-export function getNowZones(events: CalEvent[], hour: number) {
-  const zones = events
-    .filter((event) => event.background && !event.allDay)
+type TodayPlacement = {
+  task: Task;
+  placement: { startHour: number; duration: number; allDay?: boolean };
+  completed: boolean;
+};
+
+type NextItem = { title: string; startHour: number; duration: number } & (
+  | { kind: 'zone'; source: CalEvent }
+  | { kind: 'event'; source: CalEvent }
+  | { kind: 'task'; source: TodayPlacement['task'] }
+);
+
+/** Select the current timed zone/event and the next item from today's schedule. */
+export function getNowAndNext(events: CalEvent[], hour: number, tasks: TodayPlacement[] = []) {
+  const inProgress = (item: CalEvent) => item.startHour <= hour && hour < item.startHour + item.duration;
+  const zones = events.filter(item => item.background && !item.allDay)
     .sort((a, b) => a.startHour - b.startHour);
-  const current = zones.find((zone) => hour >= zone.startHour && hour < zone.startHour + zone.duration) ?? null;
-  const after = current ? current.startHour + current.duration : hour;
-  const next = zones.find((zone) => zone !== current && zone.startHour >= after) ?? null;
-  return { current, next };
+  const calendarEvents = events.filter(item =>
+    !item.background && !item.allDay && !item.placedTaskId && !item.completed
+    && item.type !== 'task' && item.type !== 'vital',
+  );
+  const zone = zones.find(inProgress) ?? null;
+  // Prefer the most recently started overlapping event, then the earliest end.
+  const event = calendarEvents.filter(inProgress)
+    .sort((a, b) => b.startHour - a.startHour || a.duration - b.duration)[0] ?? null;
+
+  // Stable sorting preserves the zone/event/task priority for equal start times.
+  const upcoming: NextItem[] = [
+    ...zones.filter(item => item.startHour > hour && (!zone || item.startHour >= zone.startHour + zone.duration))
+      .map((item): NextItem => ({ kind: 'zone', title: item.title, startHour: item.startHour, duration: item.duration, source: item })),
+    ...calendarEvents.filter(item => item !== event && item.startHour > hour)
+      .map((item): NextItem => ({ kind: 'event', title: item.title, startHour: item.startHour, duration: item.duration, source: item })),
+    ...tasks.filter(({ placement, completed }) => !completed && !placement.allDay && placement.startHour > hour)
+      .map(({ task, placement }): NextItem => ({ kind: 'task', title: task.title, startHour: placement.startHour, duration: placement.duration, source: task })),
+  ];
+  const next = upcoming.sort((a, b) => a.startHour - b.startHour)[0] ?? null;
+  return { zone, event, next };
 }

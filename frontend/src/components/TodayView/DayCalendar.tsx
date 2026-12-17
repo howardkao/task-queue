@@ -123,6 +123,7 @@ interface DayCalendarProps {
   startHour?: number;
   endHour?: number;
   compact?: boolean;
+  whiteCard?: boolean;
   showLabels?: boolean;
   isToday?: boolean;
   registerDayGrid?: (dateKey: string, el: HTMLDivElement | null) => void;
@@ -159,7 +160,7 @@ interface DayCalendarProps {
 
 export function DayCalendar({
   date, dateKey, events, maxAllDayCount = 0, allDayHeight, allDayLayoutSyncKey, onAllDayHeightMeasured,
-  startHour = 7, endHour = 22, compact = false, stickyHeaderTop,
+  startHour = 7, endHour = 22, compact = false, whiteCard = false, stickyHeaderTop,
   showLabels = true, isToday = false, readOnly = false, onTaskComplete,
   showEmptyAllDayRow = readOnly,
   registerDayGrid,
@@ -724,7 +725,7 @@ export function DayCalendar({
     <div style={{ flex: 1, minWidth: 0 }}>
       {/* Date header and all-day row stay put; only the timed grid scrolls under them. */}
       <div style={stickyHeaderTop != null
-        ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60, background: colors.paper }
+        ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60, background: whiteCard ? colors.surface : colors.paper }
         : undefined}
       >
       <div style={{
@@ -733,7 +734,7 @@ export function DayCalendar({
         color: colors.ink,
         padding: compact ? '8px 10px' : '12px 16px',
         paddingLeft: `${timeColWidth + (compact ? 10 : 16)}px`,
-        borderBottom: `1px solid ${colors.line}`,
+        borderBottom: `1px solid ${whiteCard ? colors.lineSoft : colors.line}`,
       }}>
         {isToday ? date.replace(/ \(Today\)$/, '') : date}
         {isToday && <span style={{ marginLeft: radius.chip, padding: '1px 6px', borderRadius: radius.pill, background: colors.ink, color: colors.surface, fontSize: typeSize.calendarMeta }}>Today</span>}
@@ -754,7 +755,7 @@ export function DayCalendar({
           }}
           style={{
           padding: '4px 4px',
-          borderBottom: `1px solid ${colors.line}`,
+          borderBottom: `1px solid ${whiteCard ? colors.lineSoft : colors.line}`,
           background: 'transparent',
           display: 'flex',
           flexDirection: 'column',
@@ -841,7 +842,7 @@ export function DayCalendar({
         onDragLeave={readOnly ? undefined : handleDragLeave}
         onDrop={readOnly ? undefined : handleDrop}
         style={{
-          background: 'transparent',
+          background: whiteCard ? colors.surface : 'transparent',
           position: 'relative',
           borderLeft: showLabels ? 'none' : `1px solid ${colors.lineSoft}`,
         }}

@@ -243,7 +243,7 @@ export function TaskSidebar({
   return (
     <div style={{ columns: singleColumn ? 1 : '2 320px', columnGap: '12px' }}>
       {groups.map((group) => (
-        <div key={group.key} style={groupBox}>
+        <div key={group.key} style={singleColumn ? groupBox : { breakInside: 'avoid', marginBottom: 12 }}>
           <button
             type="button"
             aria-expanded={!collapsedGroups[group.key]}
@@ -251,13 +251,14 @@ export function TaskSidebar({
               if (expandedGroupKey === group.key && !collapsedGroups[group.key]) onExpandedTaskIdChange(null);
               setCollapsedGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }));
             }}
-            style={groupHeaderButton}
+            style={singleColumn ? groupHeaderButton : { ...groupHeaderButton, background: 'transparent', padding: '6px 2px 0' }}
           >
             <span style={groupCaret} aria-hidden="true">{collapsedGroups[group.key] ? '▸' : '▾'}</span>
             <span style={groupHeader}>{group.name}</span>
-            <span style={groupCount}>{group.tasks.length}</span>
+            <span style={singleColumn ? groupCount : { ...groupCount, marginLeft: 0 }}>{group.tasks.length}</span>
           </button>
-          {!collapsedGroups[group.key] && sortTasksByDueTier(group.tasks, (task) => dueById.get(task.id) ?? null).map((task, idx) => {
+          {!collapsedGroups[group.key] && <div style={singleColumn ? undefined : { ...groupBox, marginTop: 6, marginBottom: 0 }}>
+          {sortTasksByDueTier(group.tasks, (task) => dueById.get(task.id) ?? null).map((task, idx) => {
             const isEditing = expandedTaskId === task.id;
             const placement = placedTasks[task.id];
             const decoded = placement && decodePlacementOnDay(placement, placement.date);
@@ -290,7 +291,7 @@ export function TaskSidebar({
                   onDrop={(e) => handleDropOnGroup(e, group.key, group.tasks, task.id, idx)}
                   onDragEnd={handleDragEnd}
                   style={{
-                    borderTop: `1px solid ${colors.lineSoft}`,
+                    borderTop: singleColumn || idx > 0 ? `1px solid ${colors.lineSoft}` : undefined,
                     cursor: 'grab',
                     background: isPlaced ? colors.placedRowTint : colors.surface,
                     opacity: dragState?.taskId === task.id ? 0.4 : undefined,
@@ -349,12 +350,12 @@ export function TaskSidebar({
               </div>
             );
           })}
-          {!collapsedGroups[group.key]
-            && dragState?.groupKey === group.key
+          {dragState?.groupKey === group.key
             && dropGap?.groupKey === group.key
             && dropGap.index === group.tasks.length
             && dropGap.index !== dragState.index + 1
             && <div style={dropIndicatorLine} />}
+          </div>}
         </div>
       ))}
     </div>

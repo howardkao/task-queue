@@ -1,4 +1,4 @@
-import { RefreshCw, Settings, LoaderCircle } from 'lucide-react';
+import { RefreshCw, Settings, LoaderCircle, Star } from 'lucide-react';
 import { colors, calendarSize, calendarToolbarButton, focusSize, radius, typeSize, shadow } from '../../theme/tokens';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodePlacementOnDay, localDayKey } from '@task-queue/shared';
@@ -23,7 +23,7 @@ import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
 import type { CalendarQuickAddSlot, PlacedTaskDragPreview } from '../TodayView/dayCalendarTypes';
 import { formatHourMinute, getTimedDragStart, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
-import { calendarEventTypeForTask, getCalendarEventsForDay, getNowZones } from '../TodayView/todayCalendarBridge';
+import { calendarEventTypeForTask, getCalendarEventsForDay, getNowAndNext } from '../TodayView/todayCalendarBridge';
 import { formatDateHeader } from '../TodayView/todayDateUtils';
 import { useCalendarTaskPlacement } from '../TodayView/useCalendarTaskPlacement';
 import { DayNotesPanel } from './DayNotesPanel';
@@ -91,7 +91,6 @@ export function FocusView() {
     () => getCalendarEventsForDay(calendarQuery.data, feeds ?? [], 'me', today, today),
     [calendarQuery.data, feeds, today],
   );
-  const { current, next } = getNowZones(calendarEvents, hour);
 
   const { data: activeTasks } = useTasks({ status: 'active' });
   const { data: completedTasks } = useTasks({ status: 'completed' });
@@ -161,18 +160,25 @@ export function FocusView() {
     }),
   ]), [calendarEvents, placements, placedTaskDragPreview]);
 
+  const { zone, event, next } = getNowAndNext(calendarEvents, hour, placements);
+  const current = event ?? zone;
+  const taskWindow = zone ?? event;
   const nowTasks = placements.filter(({ placement, completed }) => {
     if (completed || placement.allDay) return false;
     const { startHour, duration } = placement;
     const end = startHour + duration;
-    return current
-      ? startHour < current.startHour + current.duration && end > current.startHour
+    return taskWindow
+      ? startHour < taskWindow.startHour + taskWindow.duration && end > taskWindow.startHour
       : startHour <= hour && end > hour;
   }).sort((a, b) => a.placement.startHour - b.placement.startHour);
   const firstEnd = Math.min(...nowTasks.map(({ placement }) => placement.startHour + placement.duration));
   const nowTitle = current?.title ?? (Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : 'Nothing scheduled right now');
-  const currentChrome = current ? getZoneChrome(current) : null;
-  const nextChrome = next ? getZoneChrome(next) : null;
+  const currentChrome = zone ? getZoneChrome(zone) : null;
+  const nowLabelColor = currentChrome?.titleColor ?? (event ? colors.slateMeta : colors.ink);
+  const nextChrome = next?.kind === 'zone' ? getZoneChrome(next.source) : null;
+  const nextVital = next?.kind === 'task' && next.source.vital;
+  const nextStripe = nextChrome?.stripeColor ?? (next?.kind === 'event' ? colors.slateBorder : nextVital ? colors.coral : colors.controlBorder);
+  const nextLabelColor = nextChrome?.titleColor ?? (next?.kind === 'event' ? colors.slateMeta : colors.ink2);
   const elapsedPercent = current ? Math.round(((hour - current.startHour) / current.duration) * 100) : 0;
   const nextTaskCount = next ? placements.filter(({ placement, completed }) =>
     !completed && !placement.allDay && placement.startHour < next.startHour + next.duration
@@ -232,8 +238,8 @@ export function FocusView() {
           {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
         </h1>
         <section aria-labelledby="focus-now-heading" style={{
-          background: currentChrome?.currentBackground ?? colors.surface,
-          color: currentChrome?.titleColor ?? colors.ink,
+          background: currentChrome?.currentBackground ?? (event ? colors.slate : colors.surface),
+          color: nowLabelColor,
           borderRadius: radius.now,
           padding: isMobile ? focusSize.gap : focusSize.nowPadding,
           display: 'flex', flexDirection: 'column', gap: focusSize.contentGap, flexShrink: 0,
@@ -245,12 +251,13 @@ export function FocusView() {
               <span style={{ marginLeft: 'auto', fontSize: typeSize.section }}>{formatZoneRange(current.startHour, current.startHour + current.duration)}</span>
             </>}
           </div>
-          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.01em', overflowWrap: 'anywhere', color: currentChrome?.deepColor ?? colors.ink }}>{nowTitle}</div>
-          {currentChrome && (
+          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.01em', overflowWrap: 'anywhere', color: currentChrome?.deepColor ?? (event ? colors.slateText : colors.ink) }}>{nowTitle}</div>
+          {event && zone && currentChrome && <div style={{ fontSize: typeSize.body, color: currentChrome.titleColor }}>During {zone.title}</div>}
+          {current && (
             <div role="img" aria-label={`${elapsedPercent} percent of this block has passed`} style={{
               height: focusSize.progressHeight, borderRadius: radius.pill, background: colors.translucentSurface, overflow: 'hidden',
             }}>
-              <div style={{ width: `${elapsedPercent}%`, height: '100%', background: currentChrome.titleColor, borderRadius: radius.pill }} />
+              <div style={{ width: `${elapsedPercent}%`, height: '100%', background: nowLabelColor, borderRadius: radius.pill }} />
             </div>
           )}
           <div style={{ display: 'grid', gap: focusSize.contentGap }}>
@@ -296,20 +303,20 @@ export function FocusView() {
             })}
           </div>
         </section>
-        {next && nextChrome && (
+        {next && (
           <section aria-labelledby="focus-next-heading" style={{
             background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.now,
             padding: isMobile ? focusSize.gap : focusSize.nextPadding, display: 'flex', gap: focusSize.gap, flexShrink: 0,
           }}>
-            <div aria-hidden="true" style={{ width: focusSize.nextStripe, flexShrink: 0, borderRadius: radius.pill, background: nextChrome.stripeColor }} />
+            <div aria-hidden="true" style={{ width: focusSize.nextStripe, flexShrink: 0, borderRadius: radius.pill, background: nextStripe }} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: focusSize.smallGap }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap, color: nextChrome.titleColor }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap, color: nextLabelColor }}>
                 <h2 id="focus-next-heading" style={{ fontSize: typeSize.meta, fontWeight: 700, letterSpacing: focusSize.labelSpacing, textTransform: 'uppercase' }}>Next</h2>
                 <span style={{ fontSize: typeSize.body, fontWeight: 600 }}>in {formatMinutes(Math.max(0, Math.round((next.startHour - hour) * 60)))}</span>
               </div>
-              <div style={{ fontSize: typeSize.next, fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere', color: colors.ink }}>{next.title}</div>
+              <div style={{ fontSize: typeSize.next, fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere', color: colors.ink }}>{nextVital && <Star size={calendarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: radius.chip }} />}{next.title}</div>
               <div style={{ fontSize: typeSize.body, color: colors.ink2 }}>
-                {formatZoneRange(next.startHour, next.startHour + next.duration)} · {nextTaskCount ? `${nextTaskCount} planned` : 'nothing planned'}
+                {formatZoneRange(next.startHour, next.startHour + next.duration)} · {next.kind === 'event' ? 'Calendar' : next.kind === 'task' ? 'Task' : nextTaskCount ? `${nextTaskCount} planned` : 'nothing planned'}
               </div>
             </div>
           </section>

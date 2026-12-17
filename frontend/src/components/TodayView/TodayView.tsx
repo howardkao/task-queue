@@ -42,7 +42,7 @@ import { deadlineDayKey, decodePlacementOnDay, getTaskDueInfo, projectOccurrence
 import {
   calendarEventTypeForTask,
   getCalendarEventsForDay,
-  getNowZones,
+  getNowAndNext,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
 import { getZoneChrome } from '../../theme/calendarFeedPalette';
@@ -111,6 +111,9 @@ function taskListPaneWidth(viewportWidth: number): number {
   return Math.round(Math.min(TASK_LIST_PANE_MAX_WIDTH_PX, Math.max(TASK_LIST_PANE_MIN_WIDTH_PX, viewportWidth * 0.4)));
 }
 const MIN_DAY_COLUMN_WIDTH_PX = 140;
+const DESKTOP_CONTENT_PADDING = 16;
+const LIST_GAP_WIDTH = 16;
+const DESKTOP_LAYOUT_INSET = 2 * DESKTOP_CONTENT_PADDING + LIST_GAP_WIDTH;
 
 export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: TodayViewProps) {
   const isMobile = useIsMobile();
@@ -200,7 +203,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   }, [plannerScope, dayCount]);
   // Five columns need room next to the task list; fall back to two days in a narrow window.
   const listPaneWidth = taskListPaneWidth(viewportWidth);
-  const calendarPaneWidth = viewportWidth - listPaneWidth;
+  const calendarPaneWidth = viewportWidth - listPaneWidth - DESKTOP_LAYOUT_INSET;
   const visibleDayCount = isMobile
     ? 1
     : dayCount === 5 && calendarPaneWidth < 5 * MIN_DAY_COLUMN_WIDTH_PX
@@ -352,14 +355,14 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     return () => clearInterval(timer);
   }, []);
 
-  /** Today's current and next background zone, when today is on screen. */
+  /** Today's current and upcoming schedule, when today is on screen. */
   const nowBar = useMemo(() => {
     const idx = dateKeys.indexOf(todayKey);
     if (idx === -1) return null;
     const h = nowTick.getHours() + nowTick.getMinutes() / 60;
-    const { current, next } = getNowZones(eventsPerDay[idx] ?? [], h);
-    if (!current && !next) return null;
-    return { current, next };
+    const { zone, event, next } = getNowAndNext(eventsPerDay[idx] ?? [], h);
+    if (!zone && !event && !next) return null;
+    return { zone, event, next };
   }, [dateKeys, todayKey, eventsPerDay, nowTick]);
 
   // Height of the fixed controls block; date headers stick just below it.
@@ -709,8 +712,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           : {
               maxWidth: 'none',
               margin: 0,
-              paddingLeft: 0,
-              paddingRight: 0,
+              padding: DESKTOP_CONTENT_PADDING,
+              background: colors.paper,
             }),
         height: '100%',
         minHeight: 0,
@@ -753,6 +756,11 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
         }}
       >
         {/* Day Calendars — scrolls as one unit (nav + grids + footer note); Now bar and date headers stick */}
+        <div style={isMobile ? { display: 'contents' } : {
+          flex: 1, minWidth: 0, minHeight: 0, display: 'flex',
+          background: colors.surface, border: `1px solid ${colors.line}`,
+          borderRadius: radius.card, overflow: 'hidden',
+        }}>
         <div
           ref={calendarScrollRef}
           style={{
@@ -761,15 +769,15 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             flex: 1,
             minWidth: 0,
             minHeight: 0,
-            background: colors.paper,
-            borderRight: '1px solid #E7E3DF',
+            background: isMobile ? colors.paper : colors.surface,
+            borderRight: isMobile ? '1px solid #E7E3DF' : undefined,
             overflow: 'auto',
             WebkitOverflowScrolling: 'touch',
           }}
         >
           <div
             style={{
-              padding: '12px 12px',
+              padding: isMobile ? '12px 12px' : 0,
               boxSizing: 'border-box',
               minWidth: 'min-content',
             }}
@@ -781,9 +789,9 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               position: 'sticky',
               top: 0,
               zIndex: 70,
-              background: colors.paper,
-              margin: '-12px -12px 0',
-              padding: '12px 12px 0',
+              background: isMobile ? colors.paper : colors.surface,
+              margin: isMobile ? '-12px -12px 0' : 0,
+              padding: isMobile ? '12px 12px 0' : 0,
             }}
           >
           {isMobile && (inboxLink || unplacedDueCount > 0) && (
@@ -801,7 +809,9 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            marginBottom: '12px',
+            marginBottom: isMobile ? '12px' : 0,
+            padding: isMobile ? undefined : '10px 12px',
+            borderBottom: isMobile ? undefined : `1px solid ${colors.lineSoft}`,
           }}>
             <button onClick={goToToday} style={{ ...navBtn, ...touchTarget }}>
               Today
@@ -882,33 +892,34 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           </div>
 
           {nowBar && (() => {
-            const zone = nowBar.current ?? nowBar.next!;
-            const p = getZoneChrome(zone);
+            const current = nowBar.event ?? nowBar.zone;
+            const p = nowBar.zone ? getZoneChrome(nowBar.zone) : null;
+            const nextChrome = nowBar.next?.kind === 'zone' ? getZoneChrome(nowBar.next.source) : null;
             return (
               <div
                 aria-live="polite"
                 style={{
                   height: `${NOW_BAR_HEIGHT_PX}px`,
-                  marginBottom: `${NOW_BAR_GAP_PX}px`,
+                  margin: isMobile ? `0 0 ${NOW_BAR_GAP_PX}px` : '10px 12px 0',
                   boxSizing: 'border-box',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
                   padding: '0 10px',
                   borderRadius: radius.button,
-                  background: nowBar.current ? p.currentBackground : colors.surface,
+                  background: p?.currentBackground ?? (nowBar.event ? colors.slate : colors.surface),
                   border: 'none',
-                  color: p.titleColor,
+                  color: p?.titleColor ?? (nowBar.event ? colors.slateText : nextChrome?.titleColor ?? colors.slateText),
                   fontSize: '13px',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                 }}
               >
-                {nowBar.current ? (
+                {current ? (
                   <>
                     <span style={{ fontWeight: 700, fontSize: typeSize.calendarMeta }}>NOW</span>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      <strong>{nowBar.current.title}</strong> until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
+                      <strong>{current.title}</strong> until {formatHourMinute(current.startHour + current.duration)}
                     </span>
                     {nowBar.next && (
                       <span style={{ marginLeft: 'auto', fontSize: typeSize.meta, overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -920,7 +931,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   <>
                     <span style={{ fontWeight: 700, fontSize: typeSize.calendarMeta }}>NEXT</span>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {zone.title} at {formatHourMinute(zone.startHour)}
+                      {nowBar.next!.title} at {formatHourMinute(nowBar.next!.startHour)}
                     </span>
                   </>
                 )}
@@ -943,6 +954,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                 startHour={wakeUpHour}
                 endHour={bedTimeHour}
                 compact
+                whiteCard={!isMobile}
                 stickyHeaderTop={stickyTopPx}
                 showLabels={i === 0}
                 isToday={dateKeys[i] === todayKey}
@@ -979,6 +991,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           </div>
         </div>
 
+        </div>
+
+        {!isMobile && <div aria-hidden="true" style={{ width: LIST_GAP_WIDTH, flexShrink: 0 }} />}
+
         {/* Task list — scrolls independently from calendar */}
         {!isMobile && (
           <div
@@ -988,7 +1004,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               background: colors.paper,
               flexShrink: 0,
               minHeight: 0,
-              padding: '12px 16px',
+              padding: 0,
               overflow: 'auto',
               WebkitOverflowScrolling: 'touch',
               boxSizing: 'border-box',
