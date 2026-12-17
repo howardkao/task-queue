@@ -1,3 +1,4 @@
+import { colors, radius } from './theme/tokens';
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react';
 import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from '@tanstack/react-query';
 import { TabBar } from './components/shared/TabBar';
@@ -118,9 +119,9 @@ function AppContent() {
     return (
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        minHeight: '100vh', background: '#ffffff',
+        minHeight: '100vh', background: colors.paper,
         fontFamily: "'DM Sans', sans-serif",
-        color: '#9ca3af', fontSize: '15px',
+        color: colors.ink3, fontSize: '15px',
       }}>
         Loading...
       </div>
@@ -139,8 +140,8 @@ function AppContent() {
   return (
     <div style={{
       fontFamily: "'DM Sans', sans-serif",
-      background: '#ffffff',
-      color: '#1D212B',
+      background: colors.paper,
+      color: colors.ink,
       height: '100vh',
       minHeight: '100vh',
       display: 'flex',
@@ -151,7 +152,8 @@ function AppContent() {
         position: 'relative',
         display: 'flex',
         alignItems: 'center',
-        borderBottom: '1px solid #E7E3DF',
+        borderBottom: `1px solid ${colors.line}`,
+        background: colors.surface,
         flexShrink: 0,
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -226,7 +228,7 @@ function AppContent() {
             </button>
           )}
 
-          <div style={{ fontSize: '12px', color: '#9ca3af', padding: '6px 4px' }}>
+          <div style={{ fontSize: '12px', color: colors.ink3, padding: '6px 4px' }}>
             {user.email}
           </div>
 
@@ -304,9 +306,9 @@ function FullPageLoading() {
       alignItems: 'center',
       justifyContent: 'center',
       minHeight: '100vh',
-      background: '#ffffff',
+      background: colors.paper,
       fontFamily: "'DM Sans', sans-serif",
-      color: '#9ca3af',
+      color: colors.ink3,
       fontSize: '15px',
     }}>
       Loading...
@@ -319,7 +321,7 @@ function SectionLoading() {
     <div style={{
       height: '100%',
       padding: '24px 16px',
-      color: '#9ca3af',
+      color: colors.ink3,
       fontSize: '14px',
       textAlign: 'center',
       boxSizing: 'border-box',
@@ -331,13 +333,13 @@ function SectionLoading() {
 
 const headerBtn: React.CSSProperties = {
   padding: '6px 12px',
-  border: '1px solid #E7E3DF',
+  border: `1px solid ${colors.controlBorder}`,
   borderRadius: '8px',
-  background: '#F2F0ED',
+  background: colors.surface,
   cursor: 'pointer',
   fontSize: '12px',
   fontWeight: 600,
-  color: '#1D212B',
+  color: colors.ink,
   fontFamily: 'inherit',
 };
 
@@ -345,13 +347,13 @@ const menuBtn: React.CSSProperties = {
   ...headerBtn,
   minWidth: '42px',
   textAlign: 'center',
-  background: 'transparent',
-  border: '1px solid #E7E3DF',
-  borderRadius: '999px',
+  background: colors.surface,
+  border: `1px solid ${colors.controlBorder}`,
+  borderRadius: radius.pill,
   padding: '6px 14px',
   minHeight: '40px',
   fontSize: '18px',
-  color: '#1D212B',
+  color: colors.ink,
 };
 
 const addTaskBtn: React.CSSProperties = {
@@ -361,9 +363,9 @@ const addTaskBtn: React.CSSProperties = {
   gap: '6px',
   minHeight: '40px',
   border: 'none',
-  borderRadius: '999px',
-  background: '#EA6657',
-  color: '#fff',
+  borderRadius: radius.pill,
+  background: colors.ink,
+  color: colors.surface,
   fontSize: '13px',
   whiteSpace: 'nowrap',
 };
@@ -371,7 +373,7 @@ const addTaskBtn: React.CSSProperties = {
 const addTaskShortcut: React.CSSProperties = {
   padding: '0 5px',
   borderRadius: '4px',
-  background: 'rgba(255,255,255,0.25)',
+  background: colors.activeBadge,
   fontFamily: 'inherit',
   fontSize: '11px',
 };
@@ -383,23 +385,23 @@ const drawerActionBtn: React.CSSProperties = {
   gap: '8px',
   width: '100%',
   padding: '10px 12px',
-  border: '1px solid #E7E3DF',
+  border: `1px solid ${colors.controlBorder}`,
   borderRadius: '10px',
-  background: '#F2F0ED',
+  background: colors.surface,
   cursor: 'pointer',
-  color: '#1D212B',
+  color: colors.ink,
   fontSize: '14px',
   fontWeight: 600,
   fontFamily: 'inherit',
 };
 
 const drawerBadge: React.CSSProperties = {
-  background: '#EA6657',
-  color: '#fff',
+  background: colors.ink,
+  color: colors.surface,
   fontSize: '11px',
   fontWeight: 700,
   padding: '2px 7px',
-  borderRadius: '9999px',
+  borderRadius: radius.pill,
 };
 
 function App() {

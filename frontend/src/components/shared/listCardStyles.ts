@@ -1,3 +1,4 @@
+import { colors, radius, typeSize } from '../../theme/tokens';
 import type { CSSProperties } from 'react';
 
 /** Task list card chrome (Boulder / Today sidebars). */
@@ -25,16 +26,15 @@ export const listCardTitleStyle: CSSProperties = {
 
 /** Titles on the day grid (tasks + external events), smaller than list cards. */
 export const calendarEventTitleStyle: CSSProperties = {
-  ...listCardTitleStyle,
-  fontSize: '11px',
+  color: colors.ink,
+  fontSize: typeSize.calendarTitle,
+  fontWeight: 600,
 };
 
-/** Shared surface for calendar blocks (timed + all-day): border, radius, background. */
+/** Shared surface for calendar blocks (timed + all-day). */
 export const calendarEventCardChrome: CSSProperties = {
-  border: '1px solid #E7E3DF',
-  borderRadius: '8px',
-  background: 'rgb(255 255 255 / 0.82)',
-  backdropFilter: 'blur(1px)',
-  WebkitBackdropFilter: 'blur(1px)',
+  border: `1px solid ${colors.line}`,
+  borderRadius: radius.chip,
+  background: colors.surface,
   boxSizing: 'border-box',
 };

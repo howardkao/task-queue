@@ -1,3 +1,5 @@
+import { RefreshCw, Settings, LoaderCircle } from 'lucide-react';
+import { colors, calendarSize, calendarToolbarButton } from '../../theme/tokens';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodePlacementOnDay, localDayKey } from '@task-queue/shared';
 import { journalTodayAction } from '../../api/dayNotes';
@@ -15,7 +17,7 @@ import {
 import { useIsMobile } from '../../hooks/useViewport';
 import { firestoreTimeToMs } from '../../lib/firestoreTime';
 import { usePendingCompletes } from '../../lib/pendingComplete';
-import { CALENDAR_FEED_PALETTE, getPlacedTaskCalendarChrome, hsl, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
+import { CALENDAR_FEED_PALETTE, hslAlpha, hsl, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
 import { CalendarSettingsDrawer, useCalendarHours } from '../TodayView/CalendarSettingsDrawer';
 import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
@@ -154,7 +156,7 @@ export function FocusView() {
     ? `${current.title} until ${formatHourMinute(current.startHour + current.duration)}`
     : Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : null;
   const zoneColor = CALENDAR_FEED_PALETTE[normalizeFeedColorId(current?.color)];
-  const taskChrome = getPlacedTaskCalendarChrome();
+  const taskChrome = { background: hslAlpha(CALENDAR_FEED_PALETTE.high.bg, 0.78), border: `1px dashed ${hsl(CALENDAR_FEED_PALETTE.high.foreground)}` };
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -187,10 +189,12 @@ export function FocusView() {
   return (
     <div style={{
       height: '100%',
+      maxWidth: '980px',
+      marginInline: 'auto',
       display: 'flex',
       flexDirection: isMobile ? 'column' : 'row-reverse',
       overflow: isMobile ? 'auto' : 'hidden',
-      background: '#FBFAF9',
+      background: colors.paper,
     }}>
       <aside style={{
         flex: isMobile ? '0 0 auto' : '0 1 460px',
@@ -269,15 +273,15 @@ export function FocusView() {
             type="button"
             aria-label="Refresh Calendar"
             title="Refresh Calendar"
-            style={{ ...buttonStyle, opacity: calendarQuery.isFetching ? 0.5 : 1 }}
+            style={{ ...calendarToolbarButton, opacity: calendarQuery.isFetching ? 0.5 : 1 }}
             disabled={calendarQuery.isFetching}
             onClick={() => setBustCache(true)}
           >
-            {calendarQuery.isFetching ? '⏳' : '🔄'}
+            {calendarQuery.isFetching ? <LoaderCircle className="animate-spin" size={calendarSize.toolbarIcon} aria-hidden="true" /> : <RefreshCw size={calendarSize.toolbarIcon} aria-hidden="true" />}
           </button>
           {!isMobile && (
-            <button type="button" aria-label="Calendar Settings" title="Calendar Settings" style={buttonStyle} onClick={() => setSettingsOpen(true)}>
-              ⚙️
+            <button type="button" aria-label="Calendar Settings" title="Calendar Settings" style={calendarToolbarButton} onClick={() => setSettingsOpen(true)}>
+              <Settings size={calendarSize.toolbarIcon} aria-hidden="true" />
             </button>
           )}
         </div>

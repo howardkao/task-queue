@@ -6,9 +6,9 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Core palette — coral-forward */
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(220 20% 14%);
+  /* Core palette */
+  --background: #F4F3EF;
+  --foreground: #1A1D24;
 
   --card: hsl(0 0% 100%);
   --card-foreground: hsl(220 20% 14%);
@@ -16,8 +16,8 @@
   --popover: hsl(0 0% 100%);
   --popover-foreground: hsl(220 20% 14%);
 
-  /* Primary coral - warm red/coral like the mockup */
-  --primary: #d95550;
+  /* Primary action */
+  --primary: #1A1D24;
   --primary-foreground: #ffffff;
 
   --secondary: hsl(30 18% 94%);
@@ -34,7 +34,7 @@
 
   --border: hsl(30 14% 89%);
   --input: hsl(30 14% 89%);
-  --ring: #d95550;
+  --ring: #1A1D24;
 
   --radius: 0.5rem;
 
@@ -84,9 +84,9 @@
   --card-warm-border: 30 14% 82%;
   --card-warm-foreground: 30 14% 82%;
 
-  --card-neutral: 220 10% 95%;
-  --card-neutral-border: 220 8% 86%;
-  --card-neutral-foreground: 220 8% 86%;
+  --card-neutral: 218.18 25.58% 91.57%;
+  --card-neutral-border: 217.14 22.58% 81.76%;
+  --card-neutral-foreground: 217.14 22.58% 81.76%;
 
   --card-rose: 330 38% 93%;
   --card-rose-border: 330 28% 82%;
@@ -227,3 +227,9 @@
     cursor: pointer;
   }
 }
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.calendar-complete:hover, .calendar-complete:focus-visible { color: var(--foreground) !important; }

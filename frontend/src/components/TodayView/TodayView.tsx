@@ -45,7 +45,9 @@ import {
   getNowZones,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
-import { CALENDAR_FEED_PALETTE, hsl, hslAlpha, normalizeFeedColorId } from '../../theme/calendarFeedPalette';
+import { getZoneChrome } from '../../theme/calendarFeedPalette';
+import { colors, radius, typeSize, calendarSize, calendarToolbarButton } from '../../theme/tokens';
+import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 
 /** Height of the sticky "Now" bar above the day grids, and the gap below it. */
 const NOW_BAR_HEIGHT_PX = 34;
@@ -314,6 +316,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             duration: 24,
             type: calType,
             allDay: true,
+            color: getTaskDueInfo(task.deadline, todayKey)?.status === 'overdue' ? colors.red : colors.amber,
             investmentName: investments.find(i => i.id === task.investmentId)?.name,
           });
         }
@@ -752,7 +755,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             flex: 1,
             minWidth: 0,
             minHeight: 0,
-            background: '#FBFAF9',
+            background: colors.paper,
             borderRight: '1px solid #E7E3DF',
             overflow: 'auto',
             WebkitOverflowScrolling: 'touch',
@@ -772,7 +775,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               position: 'sticky',
               top: 0,
               zIndex: 70,
-              background: '#FBFAF9',
+              background: colors.paper,
               margin: '-12px -12px 0',
               padding: '12px 12px 0',
             }}
@@ -794,7 +797,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             gap: '8px',
             marginBottom: '12px',
           }}>
-            <button onClick={goToToday} style={{ ...navBtn, ...touchTarget, fontSize: '12px', padding: '4px 12px' }}>
+            <button onClick={goToToday} style={{ ...navBtn, ...touchTarget }}>
               Today
             </button>
             <button
@@ -802,26 +805,26 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               onClick={navigateBack}
               disabled={calendarAtPastLimit}
               style={{
-                ...navBtn, ...touchTarget,
+                ...calendarToolbarButton, ...touchTarget,
                 ...(calendarAtPastLimit ? navBtnDisabled : {}),
               }}
               title={calendarAtPastLimit ? 'At earliest date in range' : 'Previous day'}
               aria-label={calendarAtPastLimit ? 'Previous day (disabled, at range start)' : 'Previous day'}
             >
-              ←
+              <ChevronLeft size={calendarSize.toolbarIcon} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={navigateForward}
               disabled={calendarAtFutureLimit}
               style={{
-                ...navBtn, ...touchTarget,
+                ...calendarToolbarButton, ...touchTarget,
                 ...(calendarAtFutureLimit ? navBtnDisabled : {}),
               }}
               title={calendarAtFutureLimit ? 'At latest date in range' : 'Next day'}
               aria-label={calendarAtFutureLimit ? 'Next day (disabled, at range end)' : 'Next day'}
             >
-              →
+              <ChevronRight size={calendarSize.toolbarIcon} aria-hidden="true" />
             </button>
             
             <div style={{ flex: 1 }} />
@@ -830,30 +833,22 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               <button 
                 onClick={handleRefresh}
                 disabled={calendarQuery.isFetching}
-                style={{ ...navBtn, ...touchTarget, padding: '4px 8px', fontSize: '14px', opacity: calendarQuery.isFetching ? 0.5 : 1 }}
+                style={{ ...calendarToolbarButton, ...touchTarget, opacity: calendarQuery.isFetching ? 0.5 : 1 }}
                 title="Refresh Calendar"
+                aria-label="Refresh Calendar"
               >
-                {calendarQuery.isFetching ? '⏳' : '🔄'}
+                {calendarQuery.isFetching ? <LoaderCircle className="animate-spin" size={calendarSize.toolbarIcon} aria-hidden="true" /> : <RefreshCw size={calendarSize.toolbarIcon} aria-hidden="true" />}
               </button>
 
               {!isMobile && (
                 <>
                   <select
+                    aria-label="Days shown"
                     value={dayCount}
                     onChange={(e) =>
                       setDayCount(parseInt(e.target.value, 10) as DesktopCalendarDayCount)
                     }
-                    style={{
-                      padding: '4px 8px',
-                      border: '1px solid #E7E3DF',
-                      borderRadius: '8px',
-                      background: '#fff',
-                      fontSize: '12px',
-                      color: '#1D212B',
-                      fontFamily: 'inherit',
-                      cursor: 'pointer',
-                      outline: 'none',
-                    }}
+                    style={{ ...navBtn, height: calendarSize.toolbarHeight }}
                   >
                     {([2, 5] as const).map((count) => (
                       <option key={count} value={count}>
@@ -864,10 +859,11 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   
                   <button 
                     onClick={() => setIsSettingsOpen(true)}
-                    style={{ ...navBtn, ...touchTarget, padding: '4px 8px', fontSize: '14px' }}
+                    style={{ ...calendarToolbarButton, ...touchTarget }}
                     title="Calendar Settings"
+                    aria-label="Calendar Settings"
                   >
-                    ⚙️
+                    <Settings size={calendarSize.toolbarIcon} aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -881,7 +877,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
           {nowBar && (() => {
             const zone = nowBar.current ?? nowBar.next!;
-            const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
+            const p = getZoneChrome(zone.color);
             return (
               <div
                 aria-live="polite"
@@ -893,10 +889,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   alignItems: 'center',
                   gap: '8px',
                   padding: '0 10px',
-                  borderRadius: '8px',
-                  background: nowBar.current ? hsl(p.bg) : '#FFFFFF',
-                  border: `1px solid ${hslAlpha(p.border, 0.18)}`,
-                  color: hsl(p.border),
+                  borderRadius: radius.button,
+                  background: nowBar.current ? p.currentBackground : colors.surface,
+                  border: 'none',
+                  color: p.titleColor,
                   fontSize: '13px',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -904,19 +900,19 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
               >
                 {nowBar.current ? (
                   <>
-                    <span style={{ fontWeight: 700 }}>Now</span>
+                    <span style={{ fontWeight: 700, fontSize: typeSize.calendarMeta }}>NOW</span>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {nowBar.current.title} until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
+                      <strong>{nowBar.current.title}</strong> until {formatHourMinute(nowBar.current.startHour + nowBar.current.duration)}
                     </span>
                     {nowBar.next && (
-                      <span style={{ marginLeft: 'auto', fontSize: '12px', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span style={{ marginLeft: 'auto', fontSize: typeSize.meta, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         next: {nowBar.next.title}
                       </span>
                     )}
                   </>
                 ) : (
                   <>
-                    <span style={{ fontWeight: 700 }}>Next</span>
+                    <span style={{ fontWeight: 700, fontSize: typeSize.calendarMeta }}>NEXT</span>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {zone.title} at {formatHourMinute(zone.startHour)}
                     </span>
@@ -1062,16 +1058,12 @@ const mobileDueBannerStyle: React.CSSProperties = {
 };
 
 const navBtn: React.CSSProperties = {
+  ...calendarToolbarButton,
+  width: 'auto',
   padding: '4px 10px',
-  border: '1px solid #E7E3DF',
-  borderRadius: '8px',
-  background: '#fff',
-  cursor: 'pointer',
-  fontSize: '16px',
+  fontSize: typeSize.meta,
   fontWeight: 600,
-  color: '#1D212B',
   fontFamily: 'inherit',
-  transition: 'all 0.15s ease',
 };
 
 const navBtnDisabled: React.CSSProperties = {

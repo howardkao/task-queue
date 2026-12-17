@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { colors, radius, shadow } from './tokens';
 
 /**
  * Calendar feed colors: bg, title (`border`), meta + card stroke (`foreground`).
@@ -36,7 +37,7 @@ export const CALENDAR_FEED_PALETTE: Record<CalendarFeedColorId, Omit<CalendarFee
   lavender: { bg: '260 35% 94%', border: '260 30% 30%', foreground: '260 25% 82%' },
   teal: { bg: '180 30% 92%', border: '180 28% 26%', foreground: '180 22% 80%' },
   warm: { bg: '30 20% 93%', border: '30 15% 35%', foreground: '30 14% 82%' },
-  neutral: { bg: '220 10% 95%', border: '220 10% 40%', foreground: '220 8% 86%' },
+  neutral: { bg: '218.18 25.58% 91.57%', border: '217.24 31.87% 17.84%', foreground: '217.14 22.58% 81.76%' },
   rose: { bg: '330 38% 93%', border: '330 32% 30%', foreground: '330 28% 82%' },
   sky: { bg: '205 48% 91%', border: '205 55% 28%', foreground: '205 38% 80%' },
   grayscale: { bg: '0 0% 94%', border: '0 0% 36%', foreground: '0 0% 80%' },
@@ -98,44 +99,43 @@ export function hslAlpha(channels: string, alpha: number): string {
   return `hsl(${channels} / ${alpha})`;
 }
 
-/** Inline styles for calendar event blocks (external / iCal). */
-export function getCalendarEventChrome(storedColor: string | undefined | null): {
-  background: string;
-  border: string;
-  titleColor: string;
-  metaColor: string;
-} {
-  const id = normalizeFeedColorId(storedColor);
-  const p = CALENDAR_FEED_PALETTE[id];
-  return {
-    background: hslAlpha(p.bg, 0.78),
-    border: `1px solid ${hsl(p.foreground)}`,
-    titleColor: hsl(p.border),
-    metaColor: hsl(p.foreground),
-  };
-}
-
-/** Placed boulder/rock/pebble blocks: priority-high palette + dashed stroke. */
-export function getPlacedTaskCalendarChrome(): {
-  background: string;
-  border: string;
-  titleColor: string;
-  metaColor: string;
-} {
-  const p = CALENDAR_FEED_PALETTE.high;
-  return {
-    background: hslAlpha(p.bg, 0.78),
-    border: `1px dashed ${hsl(p.foreground)}`,
-    titleColor: hsl(p.border),
-    metaColor: hsl(p.foreground),
-  };
-}
-
-/** Swatch preview: fill = bg; ring = stroke (same as meta / card border) */
-export function getCalendarFeedSwatchStyle(id: CalendarFeedColorId): CSSProperties {
-  const p = CALENDAR_FEED_PALETTE[id];
+/** The same feed color is used for events, zones and picker swatches. */
+export function getZoneChrome(storedColor: string | undefined | null) {
+  const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(storedColor)];
+  const [hue, saturation, lightness] = p.bg.split(' ');
   return {
     background: hsl(p.bg),
-    border: `2px solid ${hsl(p.foreground)}`,
+    currentBackground: hsl(`${hue} ${saturation} ${parseFloat(lightness) - 5}%`),
+    titleColor: hsl(p.border),
   };
+}
+
+export function getCalendarEventChrome(storedColor: string | undefined | null, free = false) {
+  const id = normalizeFeedColorId(storedColor);
+  const p = CALENDAR_FEED_PALETTE[id];
+  const [hue, saturation, lightness] = p.bg.split(' ');
+  const stroke = id === 'neutral' ? colors.slateBorder : hsl(`${hue} ${saturation} ${parseFloat(lightness) - 8}%`);
+  return {
+    background: free ? colors.translucentSurface : hsl(p.bg),
+    border: free ? `1px dashed ${colors.dashedBorder}` : `1px solid ${stroke}`,
+    titleColor: hsl(p.border),
+    metaColor: colors.slateMeta,
+    borderRadius: radius.chip,
+  };
+}
+
+export function getPlacedTaskCalendarChrome(vital = false) {
+  return {
+    background: colors.surface,
+    border: vital ? `1.5px solid ${colors.coral}` : `1px solid ${colors.controlBorder}`,
+    titleColor: colors.ink,
+    metaColor: colors.ink2,
+    borderRadius: radius.button,
+    boxShadow: shadow.card,
+  };
+}
+
+export function getCalendarFeedSwatchStyle(id: CalendarFeedColorId): CSSProperties {
+  const chrome = getCalendarEventChrome(id);
+  return { background: chrome.background, border: chrome.border };
 }

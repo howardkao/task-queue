@@ -50,7 +50,7 @@ export function markRoutineConflicts(events: CalEvent[]): CalEvent[] {
 
 export function externalCalendarChrome(event: CalEvent) {
   if (isPlacedTaskEventType(event.type)) return null;
-  return getCalendarEventChrome(event.color);
+  return getCalendarEventChrome(event.color, event.busy === false);
 }
 
 export function formatTimeLabel(h: number): string {

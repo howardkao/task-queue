@@ -1,3 +1,4 @@
+import { colors } from '../../theme/tokens';
 import { cn } from '@/lib/utils';
 
 export type TabId = 'today' | 'me' | 'inbox' | 'family' | 'icebox' | 'investments' | 'planning' | 'completed';
@@ -35,6 +36,7 @@ export function TabBar({ tabs, activeTab, onTabChange }: TabBarProps) {
               {tab.label}
               {tab.badge !== undefined && tab.badge > 0 && (
                 <span
+                  style={{ background: isActive ? colors.activeBadge : colors.segmentedTrack, color: isActive ? colors.surface : colors.ink }}
                   className={cn(
                     "inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 text-[10px] font-semibold rounded-full",
                     isActive

@@ -1,13 +1,9 @@
 import type { MutableRefObject } from 'react';
 import { useMemo, useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react';
 import { calendarEventCardChrome, calendarEventTitleStyle } from '../shared/listCardStyles';
-import {
-  CALENDAR_FEED_PALETTE,
-  getPlacedTaskCalendarChrome,
-  hsl,
-  hslAlpha,
-  normalizeFeedColorId,
-} from '../../theme/calendarFeedPalette';
+import { getPlacedTaskCalendarChrome, getZoneChrome } from '../../theme/calendarFeedPalette';
+import { colors, radius, shadow, typeSize, calendarSize } from '../../theme/tokens';
+import { Check, Star } from 'lucide-react';
 import type { CalEvent, CalendarQuickAddSlot, PlacedTaskDragPreview } from './dayCalendarTypes';
 import { CalendarQuickAdd } from './CalendarQuickAdd';
 import { DayCalendarEventModal } from './DayCalendarEventModal';
@@ -23,7 +19,7 @@ import {
 import { computeTimedEventOverlapLayout } from './dayCalendarOverlapLayout';
 
 /** Marks a routine occurrence that overlaps a calendar event. */
-const ROUTINE_CONFLICT_COLOR = '#C2410C';
+const ROUTINE_CONFLICT_COLOR = colors.red;
 
 function routineTooltip(event: CalEvent, readOnly: boolean): string | undefined {
   if (!event.routine) return undefined;
@@ -36,11 +32,6 @@ function routineTooltip(event: CalEvent, readOnly: boolean): string | undefined 
 /** Right-hand column kept clear of events on days with background zones, so zone names stay readable. */
 const ZONE_LABEL_RAIL_PX = 64;
 const ZONE_LABEL_RAIL_PX_WIDE = 96;
-/** Tint strength of a background zone; the zone containing "now" is drawn at full strength. */
-const ZONE_TINT_ALPHA = 0.55;
-/** Slight lift so commitments read as solid objects above the zones. */
-const EVENT_LIFT_SHADOW = '0 1px 2px rgba(29, 33, 43, 0.14)';
-
 /** Horizontal overlap between adjacent lane columns: step = (1 − this) × card width. */
 const OVERLAP_LANE_OVERLAP_FRACTION = 0.3;
 /** Gap between time labels and timed-event cards (must match timed track `left` below). */
@@ -72,13 +63,13 @@ const TOUCH_HOLD_TO_DRAG_MS = 300;
 export type { CalEvent } from './dayCalendarTypes';
 
 const completedTaskChrome: React.CSSProperties = {
-  background: '#F9F7F6',
-  border: '1px solid #E7E3DF',
+  background: colors.paper,
+  border: `1px solid ${colors.line}`,
   boxShadow: 'none',
 };
 
 const completedTitleStyle: React.CSSProperties = {
-  color: '#6b7280',
+  color: colors.ink3,
   textDecoration: 'line-through',
 };
 
@@ -87,28 +78,31 @@ function CompletionCircle({ event, taskId, onComplete }: { event: CalEvent; task
     display: 'inline-grid',
     placeItems: 'center',
     flexShrink: 0,
-    width: '16px',
-    height: '16px',
-    borderRadius: '50%',
-    border: '1.5px solid currentColor',
+    width: calendarSize.checkHit,
+    height: calendarSize.checkHit,
+    marginBlock: -(calendarSize.checkHit - calendarSize.checkIcon) / 2,
+    border: 'none',
     padding: 0,
-    fontSize: '10px',
-    lineHeight: 1,
+    background: 'transparent',
+    color: colors.ink3,
   };
   if (event.completed) {
-    return <span aria-label="Completed" style={{ ...style, background: '#6b7280', color: '#fff', borderColor: '#6b7280' }}>✓</span>;
+    return <span aria-label="Completed" style={{ ...style, color: colors.ink }}><Check size={calendarSize.checkIcon} strokeWidth={3} aria-hidden="true" /></span>;
   }
   return (
     <button
       type="button"
       aria-label={`Complete ${event.title}`}
-      style={{ ...style, background: 'transparent', color: getPlacedTaskCalendarChrome().titleColor, cursor: 'pointer' }}
+      className="calendar-complete"
+      style={style}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         onComplete(taskId);
       }}
-    />
+    >
+      <Check size={calendarSize.checkIcon} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -623,7 +617,7 @@ export function DayCalendar({
     const paddingY = heightPx >= 38 ? 10 : 4;
 
     const placed = isPlacedTaskEventType(event.type);
-    const taskChrome = placed ? getPlacedTaskCalendarChrome() : null;
+    const taskChrome = placed ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
     const extChrome = externalCalendarChrome(event);
 
     const lane = overlapLayout.get(event.id) ?? { column: 0, columnCount: 1 };
@@ -649,11 +643,10 @@ export function DayCalendar({
       height: `${heightPx}px`,
       ...calendarEventCardChrome,
       ...(taskChrome
-        ? { background: taskChrome.background, border: taskChrome.border }
+        ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
         : extChrome
-          ? { background: extChrome.background, border: extChrome.border }
+          ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius }
           : {}),
-      ...(zoneRailPx > 0 ? { boxShadow: EVENT_LIFT_SHADOW } : {}),
       padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px`,
       overflow: 'hidden',
       pointerEvents: 'auto',
@@ -664,7 +657,7 @@ export function DayCalendar({
       touchAction: isActiveDrag ? 'none' : undefined,
       cursor: placed ? 'default' : 'pointer',
       ...(event.routine === 'projected'
-        ? { background: 'rgba(255, 255, 255, 0.55)', border: '1px dashed #C9C2BA', boxShadow: 'none', opacity: 0.85 }
+        ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}`, boxShadow: 'none' }
         : {}),
       ...(event.conflictWith ? { boxShadow: `inset 3px 0 0 ${ROUTINE_CONFLICT_COLOR}` } : {}),
       ...(event.completed ? completedTaskChrome : {}),
@@ -677,12 +670,14 @@ export function DayCalendar({
       : null;
 
   const renderOverflowEvent = (event: CalEvent) => {
+    const chrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome(event.type === 'vital') : externalCalendarChrome(event);
     const title = (
       <>
         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
-          {event.title}
+          {event.type === 'vital' && <Star size={calendarSize.star} color={colors.coral} fill={colors.coral} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />}
+          {event.routine && <span aria-label="Routine">↻ </span>}{event.title}
         </div>
-        <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>
+        <div style={{ fontSize: typeSize.calendarMeta, color: chrome?.metaColor, marginTop: '2px' }}>
           {formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}
         </div>
       </>
@@ -691,12 +686,14 @@ export function DayCalendar({
       width: '100%',
       textAlign: 'left',
       padding: '8px 10px',
-      border: 'none',
-      borderBottom: '1px solid #EFEDEB',
-      background: 'transparent',
+      background: chrome?.background,
+      border: chrome?.border,
+      borderRadius: chrome?.borderRadius,
       fontFamily: 'inherit',
-      fontSize: '11px',
-      color: '#1D212B',
+      fontSize: typeSize.calendarTitle,
+      color: chrome?.titleColor,
+      ...(event.routine === 'projected' ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}` } : {}),
+      ...(event.completed ? completedTaskChrome : {}),
     };
     if (isPlacedTaskEventType(event.type) && (readOnly || event.completed || !onPlacedTaskInList)) {
       return (
@@ -727,18 +724,19 @@ export function DayCalendar({
     <div style={{ flex: 1, minWidth: 0 }}>
       {/* Date header and all-day row stay put; only the timed grid scrolls under them. */}
       <div style={stickyHeaderTop != null
-        ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60, background: '#FBFAF9' }
+        ? { position: 'sticky', top: `${stickyHeaderTop}px`, zIndex: 60, background: colors.paper }
         : undefined}
       >
       <div style={{
-        fontSize: compact ? '12px' : '16px',
-        fontWeight: 600,
-        color: '#1D212B',
+        fontSize: compact ? typeSize.meta : typeSize.section,
+        fontWeight: 700,
+        color: colors.ink,
         padding: compact ? '8px 10px' : '12px 16px',
         paddingLeft: `${timeColWidth + (compact ? 10 : 16)}px`,
-        borderBottom: '1px solid #E7E3DF',
+        borderBottom: `1px solid ${colors.line}`,
       }}>
-        {date}
+        {isToday ? date.replace(/ \(Today\)$/, '') : date}
+        {isToday && <span style={{ marginLeft: radius.chip, padding: '1px 6px', borderRadius: radius.pill, background: colors.ink, color: colors.surface, fontSize: typeSize.calendarMeta }}>Today</span>}
       </div>
 
       {(showEmptyAllDayRow || maxAllDayCount > 0) && (
@@ -756,7 +754,7 @@ export function DayCalendar({
           }}
           style={{
           padding: '4px 4px',
-          borderBottom: '1px solid #E7E3DF',
+          borderBottom: `1px solid ${colors.line}`,
           background: 'transparent',
           display: 'flex',
           flexDirection: 'column',
@@ -767,7 +765,7 @@ export function DayCalendar({
         >
           {allDayEvents.map(event => {
             const isUserTask = isPlacedTaskEventType(event.type);
-            const taskChrome = isUserTask ? getPlacedTaskCalendarChrome() : null;
+            const taskChrome = isUserTask ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
             const extChrome = !isUserTask ? externalCalendarChrome(event) : null;
             const taskId = event.id.replace('task-', '');
             const movable = !readOnly && isMovableTaskEvent(event);
@@ -789,9 +787,9 @@ export function DayCalendar({
                     padding: '4px 12px',
                     ...calendarEventCardChrome,
                     ...(taskChrome
-                      ? { background: taskChrome.background, border: taskChrome.border }
+                      ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
                       : extChrome
-                        ? { background: extChrome.background, border: extChrome.border }
+                        ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius }
                         : {}),
                     display: 'flex',
                     alignItems: 'center',
@@ -805,19 +803,17 @@ export function DayCalendar({
                     touchAction: movable ? 'manipulation' : undefined,
                     zIndex: isActiveAllDayDrag ? 12 : undefined,
                     position: 'relative',
+                    ...(event.allDay && isUserTask && !event.placedTaskId && !isActiveAllDayDrag ? { color: event.color ?? colors.amber, border: `1px solid ${colors.controlBorder}`, boxShadow: 'none' } : {}),
+                    ...(event.routine === 'projected' ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}`, boxShadow: 'none' } : {}),
                     ...(event.completed ? completedTaskChrome : {}),
                   }}
                   data-calendar-task-id={isUserTask ? taskId : undefined}
                   title={event.title}
                 >
                   {circle && <span style={{ display: 'inline-flex', marginRight: '6px' }}>{circle}</span>}
-                  {!circle && isUserTask && taskChrome && (
-                    <span style={{ marginRight: '6px', color: taskChrome.metaColor, flexShrink: 0 }}>
-                      {event.type === 'vital' ? '★' : '●'}
-                    </span>
-                  )}
+                  {event.type === 'vital' && <Star size={calendarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ flexShrink: 0, marginRight: radius.chip }} />}
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
-                    {event.title}
+                    {event.routine && <span aria-label="Routine">↻ </span>}{event.color === colors.red && isUserTask && !event.placedTaskId && 'Overdue · '}{event.title}
                   </span>
                   {movable && onTaskRemove && (
                     <button
@@ -847,7 +843,7 @@ export function DayCalendar({
         style={{
           background: 'transparent',
           position: 'relative',
-          borderLeft: showLabels ? 'none' : '1px solid #EFEDEB',
+          borderLeft: showLabels ? 'none' : `1px solid ${colors.lineSoft}`,
         }}
       >
         {slots.map((time) => {
@@ -855,7 +851,7 @@ export function DayCalendar({
           const slotStyle: React.CSSProperties = {
             flex: 1,
             boxSizing: 'border-box',
-            borderTop: isHour ? '1px dashed #E7E3DF' : 'none',
+            borderTop: isHour ? `1px solid ${colors.hourLine}` : 'none',
           };
           const draftHere = quickAddSlot?.dateKey === dateKey && quickAddSlot.startHour === time;
           const showHover = hoveredSlot === time && !draftHere
@@ -870,9 +866,9 @@ export function DayCalendar({
                       position: 'absolute',
                       right: compact ? '6px' : '8px',
                       top: '-7px',
-                      fontSize: compact ? '10px' : '12px',
+                      fontSize: typeSize.calendarMeta,
                       lineHeight: '14px',
-                      color: '#9ca3af',
+                      color: colors.ink3,
                       whiteSpace: 'nowrap',
                     }}>
                       {formatTimeLabel(time).replace(':00', '')}
@@ -894,8 +890,8 @@ export function DayCalendar({
                     ...slotStyle, position: 'relative', zIndex: 1, padding: '0 6px',
                     borderRadius: 0, outlineOffset: '-2px', textAlign: 'left',
                     whiteSpace: 'nowrap', overflow: 'hidden',
-                    background: showHover ? 'rgba(234,102,87,0.08)' : 'transparent',
-                    color: '#8E2F26', font: 'inherit', fontSize: '11px', cursor: 'pointer',
+                    background: showHover ? colors.quietHover : 'transparent',
+                    color: colors.ink, font: 'inherit', fontSize: '11px', cursor: 'pointer',
                   }}
                   onPointerDown={(event) => {
                     if (event.isPrimary && event.button === 0) {
@@ -961,7 +957,7 @@ export function DayCalendar({
             }}
           >
             {zones.map((zone) => {
-              const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(zone.color)];
+              const p = getZoneChrome(zone.color);
               const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
               return (
                 <div
@@ -972,26 +968,33 @@ export function DayCalendar({
                     right: 0,
                     top: `${(zone.startHour - startHour) * PX_PER_HOUR}px`,
                     height: `${zone.duration * PX_PER_HOUR}px`,
-                    background: hslAlpha(p.bg, isCurrent ? 1 : ZONE_TINT_ALPHA),
-                    boxShadow: isCurrent ? `inset 0 0 0 1.5px ${hslAlpha(p.border, 0.35)}` : undefined,
+                    background: isCurrent ? p.currentBackground : p.background,
                   }}
                 >
-                  <div style={{
-                    position: 'absolute',
-                    top: '1px',
-                    right: '6px',
-                    maxWidth: 'calc(100% - 12px)',
-                    fontSize: compact ? '10px' : '11px',
-                    lineHeight: compact ? '11px' : '13px',
-                    fontWeight: isCurrent ? 700 : 500,
-                    color: hsl(p.border),
-                    textAlign: 'right',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}>
-                    {zone.title}
-                  </div>
+
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {zones.length > 0 && (
+          <div aria-hidden="true" style={{ position: 'absolute', left: timeColWidth, right: 0, top: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 14 }}>
+            {zones.map(zone => {
+              const p = getZoneChrome(zone.color);
+              const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
+              return (
+                <div key={zone.id} style={{
+                  position: 'absolute', right: radius.chip,
+                  top: (zone.startHour - startHour) * PX_PER_HOUR + 1,
+                  maxWidth: 'calc(100% - 12px)', padding: '0 4px',
+                  background: isCurrent ? p.currentBackground : p.background,
+                  color: p.titleColor, borderRadius: radius.chip,
+                  fontSize: typeSize.calendarMeta, fontWeight: 600,
+                  textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                }}>
+                  {isCurrent && <span style={{ background: p.titleColor, color: colors.surface, borderRadius: radius.chip, padding: '0 3px', marginRight: 4, fontSize: typeSize.tag }}>NOW</span>}
+                  {zone.title}
                 </div>
               );
             })}
@@ -1016,19 +1019,19 @@ export function DayCalendar({
             top: `${(currentHour - startHour) * PX_PER_HOUR}px`,
             left: `${timeColWidth}px`,
             right: '0',
-            height: '2px',
-            background: '#E14747',
+            height: calendarSize.nowLine,
+            background: colors.ink,
             zIndex: 15,
             pointerEvents: 'none',
           }}>
             <div style={{
               position: 'absolute',
-              left: '-4px',
-              top: '-3px',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              background: '#E14747',
+              left: -calendarSize.nowDot / 2,
+              top: (calendarSize.nowLine - calendarSize.nowDot) / 2,
+              width: calendarSize.nowDot,
+              height: calendarSize.nowDot,
+              borderRadius: radius.pill,
+              background: colors.ink,
             }} />
           </div>
         )}
@@ -1047,9 +1050,9 @@ export function DayCalendar({
                 left: `${timeColWidth + TIMED_TRACK_LEFT_GUTTER_PX}px`,
                 right: `${TIMED_TRACK_RIGHT_MARGIN_PX}px`,
                 height: `${heightPx}px`,
-                background: 'rgba(234, 102, 87, 0.2)',
+                background: colors.dragPreview,
                 borderRadius: '6px',
-                border: '1px dashed rgba(234, 102, 87, 0.5)',
+                border: `1px dashed ${colors.dashedBorder}`,
                 zIndex: 20,
                 pointerEvents: 'none',
                 boxSizing: 'border-box',
@@ -1060,10 +1063,10 @@ export function DayCalendar({
                 left: `${Math.max(2, timeColWidth - 48)}px`,
                 fontSize: '10px',
                 fontWeight: 500,
-                color: '#EA6657',
+                color: colors.ink,
                 zIndex: 21,
                 pointerEvents: 'none',
-                background: 'rgba(255,255,255,0.92)',
+                background: colors.surface,
                 padding: '1px 4px',
                 borderRadius: '4px',
               }}>
@@ -1087,7 +1090,7 @@ export function DayCalendar({
         >
         {timedEvents.map((event) => {
           const extChrome = externalCalendarChrome(event);
-          const taskChrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome() : null;
+          const taskChrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
           const taskId = event.id.replace('task-', '');
           const movable = !readOnly && isMovableTaskEvent(event);
           return (
@@ -1110,10 +1113,11 @@ export function DayCalendar({
                     <div style={{
                       ...calendarEventTitleStyle,
                       ...(taskChrome ? { color: taskChrome.titleColor } : {}),
-                      ...(event.routine === 'projected' ? { color: '#8A8178' } : {}),
+
                       ...(event.completed ? completedTitleStyle : {}),
                     }}>
                       {event.routine && <span aria-label="Routine" style={{ marginRight: '4px', opacity: 0.7 }}>↻</span>}
+                      {event.type === 'vital' && <Star size={calendarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />}
                       {event.title}
                     </div>
                     {event.conflictWith && (
@@ -1156,7 +1160,7 @@ export function DayCalendar({
                     width: '30px',
                     height: '3px',
                     borderRadius: '2px',
-                    background: '#E7E3DF',
+                    background: colors.controlBorder,
                   }} />
                 </div>
                 )}
@@ -1167,10 +1171,11 @@ export function DayCalendar({
                   ...calendarEventTitleStyle,
                   ...(extChrome ? { color: extChrome.titleColor } : {}),
                 }}>{event.title}</div>
+                {event.duration * PX_PER_HOUR - 4 >= calendarSize.timeLabelMinHeight && <div style={{ fontSize: typeSize.calendarMeta, color: extChrome?.metaColor }}>{formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}</div>}
                 {event.busy === false && (
                   <div style={{
                     fontSize: '10px',
-                    color: extChrome?.metaColor ?? '#9ca3af',
+                    color: extChrome?.metaColor ?? colors.ink3,
                   }}>available</div>
                 )}
               </>
@@ -1215,15 +1220,15 @@ export function DayCalendar({
                 style={{
                   padding: '3px 8px',
                   borderRadius: '8px',
-                  border: '1px solid #E7E3DF',
-                  background: 'rgba(255, 255, 255, 0.96)',
+                  border: `1px solid ${colors.controlBorder}`,
+                  background: colors.surface,
                   fontSize: '10px',
                   fontWeight: 600,
-                  color: '#6b7280',
+                  color: colors.ink3,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   lineHeight: 1.3,
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                  boxShadow: shadow.segmented,
                 }}
               >
                 {timedOverflowBefore.length} before {formatHourMinute(startHour)}
@@ -1234,10 +1239,10 @@ export function DayCalendar({
                   style={{
                     maxHeight: 'min(200px, 40vh)',
                     overflowY: 'auto',
-                    border: '1px solid #E7E3DF',
+                    border: `1px solid ${colors.line}`,
                     borderRadius: '8px',
-                    background: '#fff',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                    background: colors.surface,
+                    boxShadow: shadow.card,
                     minWidth: 'min(100%, 220px)',
                     maxWidth: '100%',
                   }}
@@ -1268,10 +1273,10 @@ export function DayCalendar({
                   style={{
                     maxHeight: 'min(200px, 40vh)',
                     overflowY: 'auto',
-                    border: '1px solid #E7E3DF',
+                    border: `1px solid ${colors.line}`,
                     borderRadius: '8px',
-                    background: '#fff',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                    background: colors.surface,
+                    boxShadow: shadow.card,
                     minWidth: 'min(100%, 220px)',
                     maxWidth: '100%',
                     order: -1,
@@ -1289,15 +1294,15 @@ export function DayCalendar({
                 style={{
                   padding: '3px 8px',
                   borderRadius: '8px',
-                  border: '1px solid #E7E3DF',
-                  background: 'rgba(255, 255, 255, 0.96)',
+                  border: `1px solid ${colors.controlBorder}`,
+                  background: colors.surface,
                   fontSize: '10px',
                   fontWeight: 600,
-                  color: '#6b7280',
+                  color: colors.ink3,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   lineHeight: 1.3,
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                  boxShadow: shadow.segmented,
                 }}
               >
                 {timedOverflowAfter.length} after {formatHourMinute(endHour)}
@@ -1327,14 +1332,14 @@ const removeFromCalendarButtonStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   border: 'none',
-  outline: '1px solid #E7E3DF',
+  outline: `1px solid ${colors.controlBorder}`,
   outlineOffset: '-8px',
   borderRadius: '13px',
   background: 'transparent',
   cursor: 'pointer',
   fontSize: '14px',
   fontFamily: 'inherit',
-  color: '#9ca3af',
+  color: colors.ink3,
   lineHeight: 1,
   flexShrink: 0,
   touchAction: 'manipulation',
