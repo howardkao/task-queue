@@ -100,25 +100,50 @@ export function hslAlpha(channels: string, alpha: number): string {
 }
 
 /** The same feed color is used for events, zones and picker swatches. */
-export function getZoneChrome(storedColor: string | undefined | null) {
-  const p = CALENDAR_FEED_PALETTE[normalizeFeedColorId(storedColor)];
-  const [hue, saturation, lightness] = p.bg.split(' ');
+/**
+ * Zone hues. Zones usually all come from one background calendar, so the feed color alone
+ * would paint every zone the same. Each zone instead gets a stable hue from its title.
+ * `fg` is the label and progress color, `deep` the Now card title, `stripe` the Next card accent.
+ */
+const ZONE_HUES = [
+  { bg: '#E2F2F1', now: '#CBE8E6', fg: '#1F6B66', deep: '#0B3A37', stripe: '#86C9C4' }, // teal
+  { bg: '#EFEAF9', now: '#E0D6F4', fg: '#58479A', deep: '#2A1F55', stripe: '#B9A8E6' }, // lavender
+  { bg: '#F6EEE0', now: '#EEDFC4', fg: '#7A5216', deep: '#3D2905', stripe: '#DDBF86' }, // sand
+  { bg: '#E5F3EA', now: '#D0EBDA', fg: '#256A40', deep: '#123D24', stripe: '#8CCBA4' }, // green
+  { bg: '#E8EFFB', now: '#D3E2FA', fg: '#2C5AA0', deep: '#102A52', stripe: '#8FB3EA' }, // blue
+  { bg: '#EAEBF0', now: '#DADDE6', fg: '#4A5266', deep: '#1F2433', stripe: '#AAB0C0' }, // night
+] as const;
+
+function zoneHue(title: string | undefined | null) {
+  let hash = 0;
+  for (const char of (title ?? '').trim().toLowerCase()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return ZONE_HUES[hash % ZONE_HUES.length];
+}
+
+export function getZoneChrome(zone: { title?: string | null }) {
+  const hue = zoneHue(zone.title);
   return {
-    background: hsl(p.bg),
-    currentBackground: hsl(`${hue} ${saturation} ${parseFloat(lightness) - 5}%`),
-    titleColor: hsl(p.border),
+    background: hue.bg,
+    currentBackground: hue.now,
+    titleColor: hue.fg,
+    deepColor: hue.deep,
+    stripeColor: hue.stripe,
   };
 }
+
+/** Gray and default calendars read as the slate event blocks from the approved prototype. */
+const SLATE_EVENT_IDS: Set<CalendarFeedColorId> = new Set(['neutral', 'grayscale']);
 
 export function getCalendarEventChrome(storedColor: string | undefined | null, free = false) {
   const id = normalizeFeedColorId(storedColor);
   const p = CALENDAR_FEED_PALETTE[id];
   const [hue, saturation, lightness] = p.bg.split(' ');
-  const stroke = id === 'neutral' ? colors.slateBorder : hsl(`${hue} ${saturation} ${parseFloat(lightness) - 8}%`);
+  const [titleHue, titleSaturation, titleLightness] = p.border.split(' ');
+  const slate = SLATE_EVENT_IDS.has(id);
   return {
-    background: free ? colors.translucentSurface : hsl(p.bg),
-    border: free ? `1px dashed ${colors.dashedBorder}` : `1px solid ${stroke}`,
-    titleColor: hsl(p.border),
+    background: free ? colors.translucentSurface : slate ? colors.slate : hsl(p.bg),
+    border: free ? `1px dashed ${colors.dashedBorder}` : `1px solid ${slate ? colors.slateBorder : hsl(`${hue} ${saturation} ${parseFloat(lightness) - 12}%`)}`,
+    titleColor: slate ? colors.slateText : hsl(`${titleHue} ${titleSaturation} ${Math.min(parseFloat(titleLightness), 22)}%`),
     metaColor: colors.slateMeta,
     borderRadius: radius.chip,
   };

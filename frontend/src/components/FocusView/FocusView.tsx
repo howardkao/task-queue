@@ -164,8 +164,8 @@ export function FocusView() {
   }).sort((a, b) => a.placement.startHour - b.placement.startHour);
   const firstEnd = Math.min(...nowTasks.map(({ placement }) => placement.startHour + placement.duration));
   const nowTitle = current?.title ?? (Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : 'Nothing scheduled right now');
-  const currentChrome = current ? getZoneChrome(current.color) : null;
-  const nextChrome = next ? getZoneChrome(next.color) : null;
+  const currentChrome = current ? getZoneChrome(current) : null;
+  const nextChrome = next ? getZoneChrome(next) : null;
   const elapsedPercent = current ? Math.round(((hour - current.startHour) / current.duration) * 100) : 0;
   const nextTaskCount = next ? placements.filter(({ placement, completed }) =>
     !completed && !placement.allDay && placement.startHour < next.startHour + next.duration
@@ -238,7 +238,7 @@ export function FocusView() {
               <span style={{ marginLeft: 'auto', fontSize: typeSize.section }}>{formatZoneRange(current.startHour, current.startHour + current.duration)}</span>
             </>}
           </div>
-          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, overflowWrap: 'anywhere' }}>{nowTitle}</div>
+          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.01em', overflowWrap: 'anywhere', color: currentChrome?.deepColor ?? colors.ink }}>{nowTitle}</div>
           {currentChrome && (
             <div role="img" aria-label={`${elapsedPercent} percent of this block has passed`} style={{
               height: focusSize.progressHeight, borderRadius: radius.pill, background: colors.translucentSurface, overflow: 'hidden',
@@ -294,7 +294,7 @@ export function FocusView() {
             background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.now,
             padding: isMobile ? focusSize.gap : focusSize.nextPadding, display: 'flex', gap: focusSize.gap, flexShrink: 0,
           }}>
-            <div aria-hidden="true" style={{ width: focusSize.nextStripe, flexShrink: 0, borderRadius: radius.pill, background: nextChrome.currentBackground }} />
+            <div aria-hidden="true" style={{ width: focusSize.nextStripe, flexShrink: 0, borderRadius: radius.pill, background: nextChrome.stripeColor }} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: focusSize.smallGap }}>
               <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap, color: nextChrome.titleColor }}>
                 <h2 id="focus-next-heading" style={{ fontSize: typeSize.meta, fontWeight: 700, letterSpacing: focusSize.labelSpacing, textTransform: 'uppercase' }}>Next</h2>

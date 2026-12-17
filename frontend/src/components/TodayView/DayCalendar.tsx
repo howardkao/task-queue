@@ -957,7 +957,7 @@ export function DayCalendar({
             }}
           >
             {zones.map((zone) => {
-              const p = getZoneChrome(zone.color);
+              const p = getZoneChrome(zone);
               const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
               return (
                 <div
@@ -981,7 +981,7 @@ export function DayCalendar({
         {zones.length > 0 && (
           <div aria-hidden="true" style={{ position: 'absolute', left: timeColWidth, right: 0, top: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }}>
             {zones.map(zone => {
-              const p = getZoneChrome(zone.color);
+              const p = getZoneChrome(zone);
               const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
               return (
                 <div key={zone.id} style={{

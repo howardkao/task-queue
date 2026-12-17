@@ -883,7 +883,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
           {nowBar && (() => {
             const zone = nowBar.current ?? nowBar.next!;
-            const p = getZoneChrome(zone.color);
+            const p = getZoneChrome(zone);
             return (
               <div
                 aria-live="polite"
