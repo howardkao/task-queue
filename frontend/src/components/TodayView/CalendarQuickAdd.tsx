@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { colors, radius } from '../../theme/tokens';
 import type { CSSProperties, FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -152,8 +153,8 @@ export function CalendarQuickAdd({
       <div aria-hidden="true" style={{
         position: 'absolute', top: draftTop + 1, left: columnInset + 3, right: 3, height: SLOT_HEIGHT - 2,
         zIndex: 1, pointerEvents: 'none', boxSizing: 'border-box',
-        border: '1.5px dashed #EA6657', borderRadius: '8px', padding: '4px 6px',
-        background: 'rgba(234,102,87,0.10)', color: '#8E2F26', fontSize: '11px', fontWeight: 500,
+        border: `1.5px dashed ${colors.dashedBorder}`, borderRadius: radius.button, padding: '4px 6px',
+        background: colors.dragPreview, color: colors.ink, fontSize: '11px', fontWeight: 500,
       }}>
         <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{taskTitle}</div>
         <div>{timeRange}</div>

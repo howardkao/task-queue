@@ -13,7 +13,7 @@ export const colors = {
   coralSolid: '#BF3F35',
   coralTint: '#FCEBE9',
   coralDeep: '#A3322A',
-  amber: '#9A5B00',
+  amber: '#8F5400',
   red: '#B42318',
   slate: '#E4E8EF',
   slateBorder: '#C6CEDB',
@@ -77,7 +77,7 @@ export const sidebarSize = {
 
 /** Today layout and card dimensions. */
 export const focusSize = {
-  maxWidth: 1120, calendarMaxWidth: 460,
+  maxWidth: 1120, calendarMaxWidth: 460, calendarMinWidth: 400,
   gap: 16, cardGap: 14, phonePadding: 12,
   nowPadding: '26px 28px', nextPadding: '18px 22px', notesPadding: '16px 18px',
   taskPadding: '12px 14px', toolbarPadding: '10px 12px', buttonPadding: '6px 12px',

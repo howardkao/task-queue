@@ -87,7 +87,7 @@ function CompletionCircle({ event, taskId, onComplete }: { event: CalEvent; task
     color: colors.ink3,
   };
   if (event.completed) {
-    return <span aria-label="Completed" style={{ ...style, color: colors.ink }}><Check size={calendarSize.checkIcon} strokeWidth={3} aria-hidden="true" /></span>;
+    return <span role="img" aria-label="Completed" style={{ ...style, color: colors.ink }}><Check size={calendarSize.checkIcon} strokeWidth={3} aria-hidden="true" /></span>;
   }
   return (
     <button

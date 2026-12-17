@@ -313,8 +313,9 @@ export function FocusView() {
       </aside>
 
       <section aria-label="Today's calendar" style={{
-        display: 'flex', flexDirection: 'column', flex: isMobile ? '0 0 auto' : '2 1 0', minWidth: 0, minHeight: 0,
+        display: 'flex', flexDirection: 'column', flex: isMobile ? '0 0 auto' : '2 1 0', minHeight: 0,
         maxWidth: isMobile ? undefined : focusSize.calendarMaxWidth,
+        minWidth: isMobile ? 0 : focusSize.calendarMinWidth,
         background: colors.surface, border: `1px solid ${colors.line}`, borderRadius: radius.card,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: focusSize.buttonGap, padding: focusSize.toolbarPadding, borderBottom: `1px solid ${colors.lineSoft}` }}>

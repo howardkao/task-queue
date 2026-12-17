@@ -180,9 +180,9 @@ export function AddTaskPopover({ isMobile, triggerRef, onClose }: AddTaskPopover
                   aria-pressed={destination === option}
                   onClick={() => setDestination(option)}
                   style={{
-                    ...buttonStyle, flex: 1, border: 'none', padding: '6px 8px', fontWeight: 500,
+                    ...buttonStyle, flex: 1, border: 'none', padding: '6px 8px', fontWeight: destination === option ? 700 : 500,
                     background: destination === option ? colors.surface : 'transparent',
-                    color: colors.ink,
+                    color: destination === option ? colors.ink : colors.ink2,
                     boxShadow: destination === option ? shadow.segmented : undefined,
                   }}
                 >
