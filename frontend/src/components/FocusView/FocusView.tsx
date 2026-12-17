@@ -39,6 +39,13 @@ const buttonStyle: React.CSSProperties = {
   padding: focusSize.buttonPadding,
 };
 
+function formatMinutes(total: number) {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} min`;
+  return minutes ? `${hours} hr ${minutes} min` : `${hours} hr`;
+}
+
 function formatZoneRange(start: number, end: number) {
   const format = (hour: number) => {
     const minutes = Math.round(hour * 60);
@@ -298,7 +305,7 @@ export function FocusView() {
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: focusSize.smallGap }}>
               <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: focusSize.rowGap, color: nextChrome.titleColor }}>
                 <h2 id="focus-next-heading" style={{ fontSize: typeSize.meta, fontWeight: 700, letterSpacing: focusSize.labelSpacing, textTransform: 'uppercase' }}>Next</h2>
-                <span style={{ fontSize: typeSize.body, fontWeight: 600 }}>in {Math.max(0, Math.round((next.startHour - hour) * 60))} min</span>
+                <span style={{ fontSize: typeSize.body, fontWeight: 600 }}>in {formatMinutes(Math.max(0, Math.round((next.startHour - hour) * 60)))}</span>
               </div>
               <div style={{ fontSize: typeSize.next, fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere', color: colors.ink }}>{next.title}</div>
               <div style={{ fontSize: typeSize.body, color: colors.ink2 }}>
