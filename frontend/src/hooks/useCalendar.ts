@@ -94,7 +94,9 @@ function useEventsForRangeImpl(
 
   const query = useQuery<CalendarResponse>({
     queryKey: mirrorQueryKey,
-    queryFn: async () => ({ events: [], syncWarnings: [] }),
+    // Data arrives from the Firestore subscription below. A refetch (e.g. invalidating ['calendar']
+    // after a feed setting changes) must keep those events rather than wipe them until the next snapshot.
+    queryFn: async () => qc.getQueryData<CalendarResponse>(mirrorQueryKey) ?? { events: [], syncWarnings: [] },
     enabled: !!user && !!apiBase,
     staleTime: Infinity,
     placeholderData: user && apiBase ? { events: [], syncWarnings: [] } : undefined,
