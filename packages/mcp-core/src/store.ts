@@ -12,6 +12,7 @@ export interface TaskLike {
   responsibleUids?: string[];
   assigneeUids?: string[];
   ownerUid?: string;
+  householdId?: string;
 }
 
 export interface CalendarEvent {
@@ -38,6 +39,9 @@ export interface PlanningStore {
   getPlanningDay(date: string): Promise<{ record: DailyPlanningRecord | null; token: unknown }>;
   /** Reject with ConflictError if the document changed since the token was read. */
   savePlanningDay(date: string, next: DailyPlanningRecord, token: unknown): Promise<void>;
+  getTask(id: string): Promise<{ task: TaskLike | null; token: unknown }>;
+  /** Reject with ConflictError if the task changed since the token was read. */
+  updateTaskPlacement(id: string, placement: RoutinePlacement | null, token: unknown): Promise<void>;
   listActiveHouseholdTasks(): Promise<TaskLike[]>;
   /** Return events overlapping the half-open interval [rangeStartIso, rangeEndIso). */
   listCalendarEvents(ownerUid: string, rangeStartIso: string, rangeEndIso: string): Promise<CalendarEvent[]>;

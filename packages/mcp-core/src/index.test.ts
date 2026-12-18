@@ -27,6 +27,11 @@ function fakeStore() {
       if (token !== currentToken) throw new ConflictError();
       days.set(key, { record, token: (currentToken ?? 0) + 1 });
     }),
+    getTask: vi.fn<PlanningStore['getTask']>(async id => ({ task: tasks.find(task => task.id === id) ?? null, token: 1 })),
+    updateTaskPlacement: vi.fn<PlanningStore['updateTaskPlacement']>(async (id, placement, token) => {
+      if (token !== 1) throw new ConflictError();
+      tasks.find(task => task.id === id)!.placement = placement;
+    }),
     listActiveHouseholdTasks: vi.fn(async () => tasks),
     listCalendarEvents: vi.fn<PlanningStore['listCalendarEvents']>(async (_owner, start, end) =>
       calendarEvent.end > start && calendarEvent.start < end ? [calendarEvent] : [],
@@ -37,7 +42,7 @@ function fakeStore() {
 }
 
 function task(id: string, fields: Partial<TaskLike> = {}): TaskLike {
-  return { id, title: id, status: 'active', deadline: null, ...fields };
+  return { id, title: id, status: 'active', deadline: null, householdId, ownerUid, ...fields };
 }
 
 describe('planning tools', () => {
@@ -68,10 +73,10 @@ describe('planning tools', () => {
     return JSON.parse(content.text);
   }
 
-  it('lists all six tools', async () => {
+  it('lists all seven tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      'get_planning_day', 'get_tomorrow_plan', 'save_day_plan', 'save_day_retro',
+      'get_planning_day', 'get_tomorrow_plan', 'move_task', 'save_day_plan', 'save_day_retro',
       'start_evening_review', 'start_reentry_review',
     ]);
   });
@@ -95,10 +100,11 @@ describe('planning tools', () => {
       planRecord: emptyDailyPlanningRecord(ownerUid, householdId, '2026-12-13'),
       reviewContext: {
         calendarEvents: [calendarEvent],
-        placedTasks: [{ id: 'placed', title: 'placed', startHour: 9, duration: 1 }],
+        placedTasks: [{ id: 'placed', title: 'placed', startHour: 9, duration: 1, placement: { date, start: '09:00', durationMinutes: 60, allDay: false } }],
+        planTaskDrift: [],
         note: expect.any(String),
       },
-      planContext: { calendarEvents: [], placedTasks: [], note: expect.any(String) },
+      planContext: { calendarEvents: [], placedTasks: [], planTaskDrift: [], note: expect.any(String) },
       privateDayNotes: {
         label: 'Private day notes, not part of the shareable record',
         entries: [{ at, kind: 'done', text: 'Private', taskId: 'placed' }],
@@ -156,7 +162,8 @@ describe('planning tools', () => {
       task('placed', { placement, vital: true, deadline: date, responsibleUids: [ownerUid] }),
       task('due', { ...routine, vital: true, deadline: `${date}T00:00:00.000Z`, assigneeUids: [ownerUid] }),
       task('timed-due', { deadline: '2026-12-13T07:00:00.000Z' }),
-      task('routine', { ...routine, vital: true, deadline: '2026-12-11', responsibleUids: [], assigneeUids: ['other'] }),
+      task('routine', { ...routine, vital: true, deadline: '2026-12-11', responsibleUids: [], assigneeUids: ['other'],
+        placement: { date: '2026-12-11', startHour: 10, duration: 1 } }),
       task('placed-routine', { ...routine, placement, deadline: '2026-12-11' }),
       task('owner-only', { vital: true, ownerUid: 'other' }),
       task('other', { placement, vital: true, deadline: date, responsibleUids: ['other'], assigneeUids: [ownerUid] }),
@@ -173,20 +180,114 @@ describe('planning tools', () => {
       calendarEvents: [calendarEvent],
       placedTasks: ['placed', 'placed-routine'].map(id => ({
         id, title: id, startHour: 0, duration: 24, allDay: true,
+        placement: { date, start: '00:00', durationMinutes: 1440, allDay: true },
       })),
       dueTasks: [
-        { id: 'due', title: 'due', deadline: `${date}T00:00:00.000Z` },
-        { id: 'timed-due', title: 'timed-due', deadline: '2026-12-13T07:00:00.000Z' },
+        { id: 'due', title: 'due', deadline: `${date}T00:00:00.000Z`, placement: null },
+        { id: 'timed-due', title: 'timed-due', deadline: '2026-12-13T07:00:00.000Z', placement: null },
       ],
-      routines: [{ id: 'routine', title: 'routine', ...routine.usualTime }],
+      routines: [{ id: 'routine', title: 'routine', ...routine.usualTime, placement: { date: '2026-12-11', start: '10:00', durationMinutes: 60, allDay: false }, projected: true, note: expect.any(String) }],
       vitalCandidates: [
-        { id: 'owner-only', title: 'owner-only' },
-        ...Array.from({ length: 14 }, (_, i) => ({ id: `candidate-${i}`, title: `candidate-${i}` })),
+        { id: 'owner-only', title: 'owner-only', placement: null },
+        ...Array.from({ length: 14 }, (_, i) => ({ id: `candidate-${i}`, title: `candidate-${i}`, placement: null })),
       ],
+      planTaskDrift: [],
       note: expect.any(String),
     });
     expect(fixture.store.savePlanningDay).not.toHaveBeenCalled();
     expect(fixture.store.listDayNotes).not.toHaveBeenCalled();
+  });
+
+  const before = { date, start: '09:00', durationMinutes: 60, allDay: false };
+  const placed = { date, startHour: 9, duration: 1 };
+
+  it('moves and unplaces a task using the returned snapshot', async () => {
+    fixture.tasks.push(task('move', { placement: placed }));
+    const result = await callJson('move_task', { taskId: 'move', start: '14:31', expectedPlacement: before });
+    expect(result).toEqual({ taskId: 'move', title: 'move', before, after: { ...before, start: '14:31' } });
+    expect(fixture.store.updateTaskPlacement).toHaveBeenCalledWith('move', { date, startHour: 871 / 60, duration: 1 }, 1);
+    expect((await callJson('move_task', { taskId: 'move', unplace: true, expectedPlacement: result.after })).after).toBeNull();
+    expect(fixture.store.updateTaskPlacement).toHaveBeenLastCalledWith('move', null, 1);
+  });
+
+  it.each([
+    { date, start: '23:59', durationMinutes: 5, expectedPlacement: null },
+    { date, start: '24:00', durationMinutes: 30, expectedPlacement: null },
+    { date, start: '10:00', durationMinutes: 4, expectedPlacement: null },
+    { start: '10:00', durationMinutes: 30, expectedPlacement: null },
+    { date, start: '10:00', durationMinutes: 30 },
+  ])('rejects invalid or incomplete move arguments (%j)', async args => {
+    fixture.tasks.push(task('move'));
+    const result = await client.callTool({ name: 'move_task', arguments: { taskId: 'move', ...args } });
+    expect(result.isError).toBe(true);
+    expect(fixture.store.updateTaskPlacement).not.toHaveBeenCalled();
+  });
+
+  it('allows an assigned user to place an unplaced task', async () => {
+    fixture.tasks.push(task('move', { ownerUid: 'other', assigneeUids: [ownerUid] }));
+    const result = await callJson('move_task', { taskId: 'move', date, start: '23:55', durationMinutes: 5, expectedPlacement: null });
+    expect(result.after).toEqual({ date, start: '23:55', durationMinutes: 5, allDay: false });
+  });
+
+  it('clears all-day when moving to a timed slot', async () => {
+    fixture.tasks.push(task('move', { placement: { date, startHour: 0, duration: 24 } }));
+    const result = await callJson('move_task', { taskId: 'move', start: '10:00', durationMinutes: 45,
+      expectedPlacement: { date, start: '00:00', durationMinutes: 1440, allDay: true } });
+    expect(result.after).toEqual({ date, start: '10:00', durationMinutes: 45, allDay: false });
+    expect(fixture.tasks[0].placement).toEqual({ date, startHour: 10, duration: 0.75 });
+  });
+
+  it.each([null, before])('reports a stale placement or write conflict (%j)', async expectedPlacement => {
+    fixture.tasks.push(task('move', { placement: placed }));
+    fixture.store.updateTaskPlacement.mockRejectedValueOnce(new ConflictError());
+    const result = await client.callTool({ name: 'move_task', arguments: { taskId: 'move', unplace: true, expectedPlacement } });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'This task moved elsewhere. Read it again before moving it.' }] });
+    expect(fixture.store.updateTaskPlacement).toHaveBeenCalledTimes(expectedPlacement ? 1 : 0);
+  });
+
+  it.each([
+    { householdId: 'other' }, { ownerUid: 'other', assigneeUids: [] },
+    { status: 'completed' }, { responsibleUids: ['other'] },
+  ])('refuses a forbidden move (%j)', async fields => {
+    fixture.tasks.push(task('move', fields));
+    const result = await client.callTool({ name: 'move_task', arguments: { taskId: 'move', unplace: true, expectedPlacement: null } });
+    expect(result.isError).toBe(true);
+    expect(fixture.store.updateTaskPlacement).not.toHaveBeenCalled();
+  });
+
+  const activity = (id: string, taskId: string, startMinute: number | null = 600) =>
+    ({ id, taskId, title: id, startMinute, durationMinutes: 60 });
+
+  it.each(['duplicate', 'unknown', 'invisible'])('rejects %s task links', async kind => {
+    fixture.tasks.push(task('valid'), task('hidden', { responsibleUids: ['other'] }));
+    const links = kind === 'duplicate' ? ['valid', 'valid'] : [kind === 'unknown' ? 'missing' : 'hidden'];
+    const result = await client.callTool({ name: 'save_day_plan', arguments: {
+      date, expectedVersion: 0, note: '', activities: links.map((id, i) => activity(String(i), id)),
+    } });
+    expect(result.isError).toBe(true);
+    expect(fixture.store.savePlanningDay).not.toHaveBeenCalled();
+  });
+
+  it('reports linked drift across planning reads without moving tasks on save', async () => {
+    fixture.tasks.push(
+      task('same', { placement: { date, startHour: 10, duration: 1 } }),
+      task('time', { placement: placed }),
+      task('other-day', { placement: { ...placed, date: '2026-12-11' } }),
+      task('unplaced'),
+      task('choose', { placement: placed }),
+    );
+    const activities = ['same', 'time', 'other-day', 'unplaced', 'choose'].map(id =>
+      activity(id, id, id === 'choose' ? null : 600));
+    await callJson('save_day_plan', { date, expectedVersion: 0, note: '', activities });
+    expect(fixture.store.updateTaskPlacement).not.toHaveBeenCalled();
+    expect(fixture.days.get(date)?.record.revisions[0].plan?.activities).toEqual(activities);
+    const { planTaskDrift } = await callJson('get_planning_day', { date });
+    expect(planTaskDrift.map((entry: { taskId: string }) => entry.taskId)).toEqual(['time', 'other-day', 'unplaced', 'choose']);
+    expect(planTaskDrift[0].suggestedMove).toEqual({ taskId: 'time', date, start: '10:00', durationMinutes: 60, expectedPlacement: before });
+    expect(planTaskDrift[2].suggestedMove.expectedPlacement).toBeNull();
+    expect(planTaskDrift[3].suggestedMove).toBeNull();
+    expect((await callJson('get_tomorrow_plan', { date })).planTaskDrift).toEqual(planTaskDrift);
+    expect((await callJson('start_evening_review', { reviewDate: '2026-12-11' })).planContext.planTaskDrift).toEqual(planTaskDrift);
   });
 
   it.each([

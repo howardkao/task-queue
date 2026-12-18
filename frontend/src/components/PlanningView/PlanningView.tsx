@@ -1,6 +1,6 @@
 import { colors, radius, typeSize } from '../../theme/tokens';
 import { useMemo, useState } from 'react';
-import type { DayPlan, DayRetro, DailyPlanningRecord, PlannedActivity } from '@task-queue/shared';
+import { activityMatchesPlacedTask, type DayPlan, type DayRetro, type DailyPlanningRecord, type PlannedActivity } from '@task-queue/shared';
 import { useEventsForRange, useCalendarFeeds } from '../../hooks/useCalendar';
 import { useDailyPlanningRecord, useSaveDayPlan, useSaveDayRetro } from '../../hooks/useDailyPlanning';
 import { useTasks } from '../../hooks/useTasks';
@@ -262,7 +262,6 @@ function CalendarContext({ date, planned }: { date: string; planned: PlannedActi
   const placed = tasks.filter((task) => task.placement?.date === date && (
     task.responsibleUids.includes(user?.uid ?? '') || task.creatorUid === user?.uid
   ));
-  const placedTitles = new Set(placed.map((task) => task.title.trim().toLowerCase()));
   const timeline = [
     ...events.map((event, index) => ({
       id: event.mirrorDocId ?? `event-${index}`,
@@ -279,7 +278,7 @@ function CalendarContext({ date, planned }: { date: string; planned: PlannedActi
       source: 'Task on your calendar',
     })),
     // A planned activity that already exists as a placed task is listed once, as the task.
-    ...planned.filter((activity) => !placedTitles.has(activity.title.trim().toLowerCase())).map((activity) => ({
+    ...planned.filter((activity) => !placed.some(task => activityMatchesPlacedTask(activity, task, date))).map((activity) => ({
       id: `plan-${activity.id}`,
       title: activity.title,
       time: activityTime(activity),

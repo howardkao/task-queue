@@ -1,11 +1,11 @@
-import { ConflictError, type PlanningStore } from '@task-queue/mcp-core';
+import { ConflictError, type PlanningStore, type TaskLike } from '@task-queue/mcp-core';
 import {
   decodeTaskTriage,
   normalizeUsualTime,
   planningDayId,
   type DailyPlanningRecord,
 } from '@task-queue/shared';
-import { db, OWNER_UID, Timestamp } from './firestore.js';
+import { db, OWNER_UID, FieldValue, Timestamp } from './firestore.js';
 
 async function getOwnerHouseholdId(): Promise<string> {
   const user = await db.collection('users').doc(OWNER_UID).get();
@@ -52,6 +52,21 @@ export const planningStore: PlanningStore = {
       const snapshot = await transaction.get(ref);
       if (snapshotToken(snapshot) !== token) throw new ConflictError();
       transaction.set(ref, next);
+    });
+  },
+
+  async getTask(id) {
+    const snapshot = await db.collection('tasks').doc(id).get();
+    const data = snapshot.data();
+    return { task: data ? { ...data, id } as TaskLike : null, token: snapshotToken(snapshot) };
+  },
+
+  async updateTaskPlacement(id, placement, token) {
+    const ref = db.collection('tasks').doc(id);
+    await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists || snapshotToken(snapshot) !== token) throw new ConflictError();
+      transaction.update(ref, { placement, updatedAt: FieldValue.serverTimestamp() });
     });
   },
 

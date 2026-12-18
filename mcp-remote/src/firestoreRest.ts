@@ -219,6 +219,41 @@ export function createFirestorePlanningStore({
       throw new Error(`Firestore commit failed (${response.status})`);
     },
 
+    async getTask(id) {
+      const doc = await read(`/tasks/${encodeURIComponent(id)}`);
+      if (!doc) return { task: null, token: null };
+      if (!doc.updateTime) throw new Error('Firestore task is missing its update time');
+      return { task: { ...decodeFields(doc.fields), id } as unknown as TaskLike, token: doc.updateTime };
+    },
+
+    async updateTaskPlacement(id, placement, token) {
+      if (typeof token !== 'string' || !token) throw new Error('Invalid Firestore task update time');
+      const response = await request(':commit', {
+        writes: [{
+          update: {
+            name: `${documents}/tasks/${encodeURIComponent(id)}`,
+            fields: { placement: placement === null ? { nullValue: null } : { mapValue: { fields: {
+              date: { stringValue: placement.date },
+              startHour: { doubleValue: placement.startHour },
+              duration: { doubleValue: placement.duration },
+            } } } },
+          },
+          updateMask: { fieldPaths: ['placement'] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+          currentDocument: { updateTime: token },
+        }],
+      });
+      if (response.ok) return;
+      if (response.status === 404) throw new ConflictError();
+      if (response.status === 400 || response.status === 409) {
+        const body = await response.json<{ error?: { status?: string } }>().catch(() => null);
+        if (body?.error?.status === 'FAILED_PRECONDITION' || body?.error?.status === 'ABORTED') {
+          throw new ConflictError();
+        }
+      }
+      throw new Error(`Firestore commit failed (${response.status})`);
+    },
+
     async listActiveHouseholdTasks() {
       const docs = await query('', 'tasks', [
         filter('householdId', 'EQUAL', await getOwnerHouseholdId()),

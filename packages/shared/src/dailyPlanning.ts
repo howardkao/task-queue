@@ -1,6 +1,10 @@
+import { decodePlacementOnDay } from './taskPlacement.js';
+import type { RoutinePlacement } from './routine.js';
+
 export interface PlannedActivity {
   id: string;
   title: string;
+  taskId?: string;
   /** Minutes after local midnight. Null means chosen for the day but not placed yet. */
   startMinute: number | null;
   durationMinutes: number | null;
@@ -76,7 +80,10 @@ export function normalizeDayPlan(input: DayPlan): DayPlan {
     if (startMinute !== null && durationMinutes !== null && startMinute + durationMinutes > 1440) {
       throw new Error('Activity cannot extend past midnight');
     }
-    return { id, title, startMinute, durationMinutes };
+    return { id, title, startMinute, durationMinutes,
+      ...(typeof activity.taskId === 'string' && activity.taskId.trim() && activity.taskId.length <= 100
+        ? { taskId: activity.taskId } : {}),
+    };
   });
   return { note, activities };
 }
@@ -120,4 +127,18 @@ export function applyDailyPlanningChange(
     revisions: [...current.revisions, revision],
     updatedAt: changedAt,
   };
+}
+
+/** Whether a placed task represents this activity in the day timeline. */
+export function activityMatchesPlacedTask(
+  activity: PlannedActivity,
+  task: { id: string; title: string; placement?: RoutinePlacement | null },
+  date: string,
+): boolean {
+  const placement = decodePlacementOnDay(task.placement, date);
+  if (!placement) return false;
+  if (!activity.taskId) return activity.title.trim().toLowerCase() === task.title.trim().toLowerCase();
+  return activity.taskId === task.id && !placement.allDay &&
+    activity.startMinute === Math.round(placement.startHour * 60) &&
+    activity.durationMinutes === Math.round(placement.duration * 60);
 }
