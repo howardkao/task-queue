@@ -72,7 +72,9 @@ export function getCalendarEventsForDay(
     const source = data.events[index];
     const feed = source.feedId ? visibleFeeds.get(source.feedId) : undefined;
     if ((source.feedId && !feed) || !eventOverlapsDateKey(source, dayKey)) return [];
-    return [feed?.display === 'background' ? { ...event, background: true } : event];
+    if (feed?.display === 'background') return [{ ...event, background: true }];
+    if (feed?.display === 'quiet') return [{ ...event, quiet: true }];
+    return [event];
   });
 }
 
@@ -98,9 +100,9 @@ export function getNowAndNext(events: CalEvent[], hour: number, tasks: TodayPlac
     && item.type !== 'task' && item.type !== 'vital',
   );
   const zone = zones.find(inProgress) ?? null;
-  // Prefer the most recently started overlapping event, then the earliest end.
+  // Prefer foreground events, then the most recent start, then the shorter duration.
   const event = calendarEvents.filter(inProgress)
-    .sort((a, b) => b.startHour - a.startHour || a.duration - b.duration)[0] ?? null;
+    .sort((a, b) => Number(a.quiet === true) - Number(b.quiet === true) || b.startHour - a.startHour || a.duration - b.duration)[0] ?? null;
 
   // Stable sorting preserves the zone/event/task priority for equal start times.
   const upcoming: NextItem[] = [

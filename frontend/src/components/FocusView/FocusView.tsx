@@ -17,7 +17,7 @@ import {
 import { useIsMobile } from '../../hooks/useViewport';
 import { firestoreTimeToMs } from '../../lib/firestoreTime';
 import { usePendingCompletes } from '../../lib/pendingComplete';
-import { getZoneChrome } from '../../theme/calendarFeedPalette';
+import { getCalendarEventAccent, getZoneChrome } from '../../theme/calendarFeedPalette';
 import { CalendarSettingsDrawer, useCalendarHours } from '../TodayView/CalendarSettingsDrawer';
 import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
@@ -174,10 +174,11 @@ export function FocusView() {
   const firstEnd = Math.min(...nowTasks.map(({ placement }) => placement.startHour + placement.duration));
   const nowTitle = current?.title ?? (Number.isFinite(firstEnd) ? `Until ${formatHourMinute(firstEnd)}` : 'Nothing scheduled right now');
   const currentChrome = zone ? getZoneChrome(zone) : null;
+  const eventAccent = event ? getCalendarEventAccent(event.color, event.quiet) : null;
   const nowLabelColor = currentChrome?.titleColor ?? (event ? colors.slateMeta : colors.ink);
   const nextChrome = next?.kind === 'zone' ? getZoneChrome(next.source) : null;
   const nextVital = next?.kind === 'task' && next.source.vital;
-  const nextStripe = nextChrome?.stripeColor ?? (next?.kind === 'event' ? colors.slateBorder : nextVital ? colors.coral : colors.controlBorder);
+  const nextStripe = nextChrome?.stripeColor ?? (next?.kind === 'event' ? getCalendarEventAccent(next.source.color, next.source.quiet).bar : nextVital ? colors.coral : colors.controlBorder);
   const nextLabelColor = nextChrome?.titleColor ?? (next?.kind === 'event' ? colors.slateMeta : colors.ink2);
   const elapsedPercent = current ? Math.round(((hour - current.startHour) / current.duration) * 100) : 0;
   const nextTaskCount = next ? placements.filter(({ placement, completed }) =>
@@ -238,7 +239,7 @@ export function FocusView() {
           {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
         </h1>
         <section aria-labelledby="focus-now-heading" style={{
-          background: currentChrome?.currentBackground ?? (event ? colors.slate : colors.surface),
+          background: currentChrome?.currentBackground ?? (eventAccent?.tint ?? colors.surface),
           color: nowLabelColor,
           borderRadius: radius.now,
           padding: isMobile ? focusSize.gap : focusSize.nowPadding,
@@ -251,7 +252,7 @@ export function FocusView() {
               <span style={{ marginLeft: 'auto', fontSize: typeSize.section }}>{formatZoneRange(current.startHour, current.startHour + current.duration)}</span>
             </>}
           </div>
-          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.01em', overflowWrap: 'anywhere', color: currentChrome?.deepColor ?? (event ? colors.slateText : colors.ink) }}>{nowTitle}</div>
+          <div style={{ fontSize: typeSize.now, fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.01em', overflowWrap: 'anywhere', color: currentChrome?.deepColor ?? (eventAccent?.title ?? colors.ink) }}>{nowTitle}</div>
           {event && zone && currentChrome && <div style={{ fontSize: typeSize.body, color: currentChrome.titleColor }}>During {zone.title}</div>}
           {current && (
             <div role="img" aria-label={`${elapsedPercent} percent of this block has passed`} style={{

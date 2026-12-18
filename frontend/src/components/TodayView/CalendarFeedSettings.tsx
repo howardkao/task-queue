@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CalendarFeed } from '../../types';
+import { colors } from '../../theme/tokens';
 import { useCalendarFeeds, useCreateFeed, useUpdateFeed, useDeleteFeed } from '../../hooks/useCalendar';
 import {
   CALENDAR_FEED_PICKER_OPTIONS,
@@ -9,6 +10,11 @@ import {
 } from '../../theme/calendarFeedPalette';
 
 const DEFAULT_FEED_COLOR: CalendarFeedColorId = 'neutral';
+const DISPLAY_OPTIONS = [
+  { value: 'events', label: 'Events', title: 'Events you show up for' },
+  { value: 'quiet', label: 'Background', title: 'Runs in the background, drawn quietly' },
+  { value: 'background', label: 'Zones', title: 'Schedule blocks drawn behind events' },
+] as const;
 
 export function CalendarFeedSettings() {
   const { data: feeds = [], isLoading } = useCalendarFeeds();
@@ -115,10 +121,9 @@ export function CalendarFeedSettings() {
     }
   }
 
-  async function handleToggleDisplay(feed: CalendarFeed) {
+  async function handleSetDisplay(feed: CalendarFeed, value: NonNullable<CalendarFeed['display']>) {
     try {
-      const next = feed.display === 'background' ? 'events' : 'background';
-      await updateFeed.mutateAsync({ id: feed.id, updates: { display: next } });
+      await updateFeed.mutateAsync({ id: feed.id, updates: { display: value } });
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'Failed to update display');
     }
@@ -170,57 +175,80 @@ export function CalendarFeedSettings() {
             </div>
           ) : feed.isOwner ? (
             // Owner feed row
-            <div style={feedRowStyle}>
-              <div
-                style={{
-                  ...colorDotStyle,
-                  ...getCalendarFeedSwatchStyle(normalizeFeedColorId(feed.color)),
-                  opacity: feed.enabled ? 1 : 0.4,
-                }}
-              />
-              <span style={{ flex: 1, fontSize: '13px', fontWeight: 500, color: feed.enabled ? '#1D212B' : '#9ca3af' }}>
-                {feed.name}
-              </span>
-              <button
-                style={{ ...iconBtnStyle, color: feed.sharedWithFamily ? '#4285f4' : '#9ca3af' }}
-                onClick={() => handleToggleShared(feed)}
-                title={feed.sharedWithFamily ? 'Shared with family (click to unshare)' : 'Share with family'}
-              >
-                {feed.sharedWithFamily ? 'shared' : 'share'}
-              </button>
-              <button
-                style={{ ...iconBtnStyle, color: feed.display === 'background' ? '#1D212B' : '#9ca3af' }}
-                onClick={() => handleToggleDisplay(feed)}
-                title={feed.display === 'background'
-                  ? 'Shown as background zones behind events (click to show as events)'
-                  : 'Show as background zones behind events, for a schedule of time blocks'}
-              >
-                {feed.display === 'background' ? 'zones' : 'events'}
-              </button>
-              <button
-                style={iconBtnStyle}
-                onClick={() => handleToggle(feed)}
-                title={feed.enabled ? 'Disable' : 'Enable'}
-              >
-                {feed.enabled ? 'on' : 'off'}
-              </button>
-              <button style={iconBtnStyle} onClick={() => startEdit(feed)} title="Edit">
-                edit
-              </button>
-              {confirmDeleteId === feed.id ? (
-                <span style={{ display: 'flex', gap: '4px' }}>
-                  <button style={{ ...iconBtnStyle, color: '#DC2828' }} onClick={() => handleDelete(feed.id)}>
-                    yes
-                  </button>
-                  <button style={iconBtnStyle} onClick={() => setConfirmDeleteId(null)}>
-                    no
-                  </button>
+            <div style={{ ...feedRowStyle, flexDirection: 'column', alignItems: 'stretch' }}>
+              <div style={{ ...feedRowStyle, padding: 0, borderBottom: 'none' }}>
+                <div
+                  style={{
+                    ...colorDotStyle,
+                    ...getCalendarFeedSwatchStyle(normalizeFeedColorId(feed.color)),
+                    opacity: feed.enabled ? 1 : 0.4,
+                  }}
+                />
+                <span style={{ flex: 1, fontSize: '13px', fontWeight: 500, color: feed.enabled ? '#1D212B' : '#9ca3af' }}>
+                  {feed.name}
                 </span>
-              ) : (
-                <button style={{ ...iconBtnStyle, color: '#DC2828' }} onClick={() => setConfirmDeleteId(feed.id)} title="Delete">
-                  del
+                <button
+                  style={{ ...iconBtnStyle, color: feed.sharedWithFamily ? '#4285f4' : '#9ca3af' }}
+                  onClick={() => handleToggleShared(feed)}
+                  title={feed.sharedWithFamily ? 'Shared with family (click to unshare)' : 'Share with family'}
+                >
+                  {feed.sharedWithFamily ? 'shared' : 'share'}
                 </button>
-              )}
+                <button
+                  style={iconBtnStyle}
+                  onClick={() => handleToggle(feed)}
+                  title={feed.enabled ? 'Disable' : 'Enable'}
+                >
+                  {feed.enabled ? 'on' : 'off'}
+                </button>
+                <button style={iconBtnStyle} onClick={() => startEdit(feed)} title="Edit">
+                  edit
+                </button>
+                {confirmDeleteId === feed.id ? (
+                  <span style={{ display: 'flex', gap: '4px' }}>
+                    <button style={{ ...iconBtnStyle, color: '#DC2828' }} onClick={() => handleDelete(feed.id)}>
+                      yes
+                    </button>
+                    <button style={iconBtnStyle} onClick={() => setConfirmDeleteId(null)}>
+                      no
+                    </button>
+                  </span>
+                ) : (
+                  <button style={{ ...iconBtnStyle, color: '#DC2828' }} onClick={() => setConfirmDeleteId(feed.id)} title="Delete">
+                    del
+                  </button>
+                )}
+              </div>
+              <div role="group" aria-label="Calendar display" style={{ display: 'flex', gap: '2px', padding: '3px', borderRadius: '8px', background: '#F1EFEA' }}>
+                {DISPLAY_OPTIONS.map(({ value, label, title }) => {
+                  const selected = (feed.display ?? 'events') === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={selected}
+                      title={title}
+                      disabled={updateFeed.isPending}
+                      onClick={() => handleSetDisplay(feed, value)}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: '5px 4px',
+                        border: 'none',
+                        borderRadius: '6px',
+                        background: selected ? colors.surface : 'transparent',
+                        boxShadow: selected ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                        color: selected ? colors.ink : colors.ink3,
+                        cursor: updateFeed.isPending ? 'default' : 'pointer',
+                        fontSize: '12px',
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             // Shared feed row (non-owner — show/hide only)

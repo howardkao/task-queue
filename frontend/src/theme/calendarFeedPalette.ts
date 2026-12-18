@@ -99,7 +99,6 @@ export function hslAlpha(channels: string, alpha: number): string {
   return `hsl(${channels} / ${alpha})`;
 }
 
-/** The same feed color is used for events, zones and picker swatches. */
 /**
  * Zone hues. Zones usually all come from one background calendar, so the feed color alone
  * would paint every zone the same. Each zone instead gets a stable hue from its title.
@@ -131,22 +130,46 @@ export function getZoneChrome(zone: { title?: string | null }) {
   };
 }
 
-/** Gray and default calendars read as the slate event blocks from the approved prototype. */
-const SLATE_EVENT_IDS: Set<CalendarFeedColorId> = new Set(['neutral', 'grayscale']);
+const FOREGROUND_EVENT_PALETTE: Record<CalendarFeedColorId, { tint: string; border: string; bar: string; title: string; meta: string }> = {
+  rose: { tint: '#F7D3E2', border: '#E3A3BF', bar: '#C2477A', title: '#4F1029', meta: '#7A2F50' },
+  warm: { tint: '#F7DCAF', border: '#DDB06A', bar: '#B46E0E', title: '#3F2604', meta: '#6E4609' },
+  sky: { tint: '#CFE2F8', border: '#9DC0EA', bar: '#2F6FC0', title: '#0E2D57', meta: '#2C4F80' },
+  sage: { tint: '#CDEBD8', border: '#93CBA8', bar: '#2E8A55', title: '#0F3B22', meta: '#2F5E43' },
+  lavender: { tint: '#DED3F6', border: '#B7A4E6', bar: '#6C51B8', title: '#2A1B5C', meta: '#4E3F86' },
+  teal: { tint: '#C8EAE7', border: '#8DCBC6', bar: '#1F8A84', title: '#0B3A37', meta: '#2B5E5A' },
+  neutral: { tint: '#D8DEE8', border: '#AEB8C8', bar: '#4A5568', title: '#1F2A3C', meta: '#3E4A5E' },
+  grayscale: { tint: '#E2E2E2', border: '#BDBDBD', bar: '#616161', title: '#212121', meta: '#4A4A4A' },
+  high: { tint: '#F8D4D1', border: '#E8A39C', bar: '#C2453A', title: '#4D120D', meta: '#7A2E27' },
+  med: { tint: '#F7DCAF', border: '#DDB06A', bar: '#B46E0E', title: '#3F2604', meta: '#6E4609' },
+  low: { tint: '#CFE2F8', border: '#9DC0EA', bar: '#2F6FC0', title: '#0E2D57', meta: '#2C4F80' },
+};
 
-export function getCalendarEventChrome(storedColor: string | undefined | null, free = false) {
-  const id = normalizeFeedColorId(storedColor);
-  const p = CALENDAR_FEED_PALETTE[id];
-  const [hue, saturation, lightness] = p.bg.split(' ');
-  const [titleHue, titleSaturation, titleLightness] = p.border.split(' ');
-  const slate = SLATE_EVENT_IDS.has(id);
+const QUIET_EVENT_PALETTE = {
+  tint: 'rgba(250,249,246,0.72)',
+  border: 'rgba(26,29,36,0.07)',
+  bar: '#AEB5C2',
+  title: '#4A5060',
+  meta: '#676D7C',
+};
+
+export function getCalendarEventChrome(storedColor: string | undefined | null, free = false, quiet = false) {
+  const p = quiet ? QUIET_EVENT_PALETTE : FOREGROUND_EVENT_PALETTE[normalizeFeedColorId(storedColor)];
   return {
-    background: free ? colors.translucentSurface : slate ? colors.slate : hsl(p.bg),
-    border: free ? `1px dashed ${colors.dashedBorder}` : `1px solid ${slate ? colors.slateBorder : hsl(`${hue} ${saturation} ${parseFloat(lightness) - 12}%`)}`,
-    titleColor: slate ? colors.slateText : hsl(`${titleHue} ${titleSaturation} ${Math.min(parseFloat(titleLightness), 22)}%`),
-    metaColor: colors.slateMeta,
-    borderRadius: radius.chip,
+    background: free ? colors.translucentSurface : p.tint,
+    border: free ? `1px dashed ${colors.dashedBorder}` : `1px solid ${p.border}`,
+    titleColor: p.title,
+    titleWeight: quiet ? 500 : 650,
+    metaColor: p.meta,
+    borderRadius: quiet ? 5 : 6,
+    boxShadow: free ? 'none' : `inset 3px 0 0 ${p.bar}`,
+    barColor: p.bar,
   };
+}
+
+export function getCalendarEventAccent(storedColor: string | undefined | null, quiet = false) {
+  if (quiet) return { tint: colors.slate, bar: QUIET_EVENT_PALETTE.bar, title: colors.slateText };
+  const { tint, bar, title } = FOREGROUND_EVENT_PALETTE[normalizeFeedColorId(storedColor)];
+  return { tint, bar, title };
 }
 
 export function getPlacedTaskCalendarChrome(vital = false) {

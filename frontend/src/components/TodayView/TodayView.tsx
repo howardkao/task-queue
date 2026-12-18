@@ -45,7 +45,7 @@ import {
   getNowAndNext,
 } from './todayCalendarBridge';
 import { PX_PER_HOUR } from './dayCalendarConstants';
-import { getZoneChrome } from '../../theme/calendarFeedPalette';
+import { getCalendarEventAccent, getZoneChrome } from '../../theme/calendarFeedPalette';
 import { colors, radius, typeSize, calendarSize, calendarToolbarButton, shadow, sidebarSize } from '../../theme/tokens';
 import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 
@@ -907,7 +907,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   gap: '8px',
                   padding: '0 10px',
                   borderRadius: radius.button,
-                  background: p?.currentBackground ?? (nowBar.event ? colors.slate : colors.surface),
+                  background: p?.currentBackground ?? (nowBar.event ? getCalendarEventAccent(nowBar.event.color, nowBar.event.quiet).tint : colors.surface),
                   border: 'none',
                   color: p?.titleColor ?? (nowBar.event ? colors.slateText : nextChrome?.titleColor ?? colors.slateText),
                   fontSize: '13px',

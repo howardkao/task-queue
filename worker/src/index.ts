@@ -23,7 +23,7 @@ interface StoredCalendarFeed {
   ownerId: string;
   sharedWithFamily: boolean;
   /** 'background' draws the feed as schedule zones behind events instead of as events. */
-  display?: 'events' | 'background';
+  display?: 'events' | 'quiet' | 'background';
   createdAt: string;
   updatedAt: string;
 }
@@ -36,7 +36,7 @@ interface CalendarFeedMeta {
   isOwner: boolean;
   sharedWithFamily: boolean;
   hiddenByUser: boolean;
-  display: 'events' | 'background';
+  display: 'events' | 'quiet' | 'background';
 }
 
 interface FeedSyncMeta {
@@ -295,7 +295,7 @@ export default {
               if (body.color) feeds[idx].color = body.color;
               if (body.enabled !== undefined) feeds[idx].enabled = body.enabled;
               if (body.sharedWithFamily !== undefined) feeds[idx].sharedWithFamily = body.sharedWithFamily;
-              if (body.display === 'events' || body.display === 'background') feeds[idx].display = body.display;
+              if (body.display === 'events' || body.display === 'quiet' || body.display === 'background') feeds[idx].display = body.display;
               if (body.url) {
                 feeds[idx].url = body.url;
                 await env.CALENDAR_KV.delete(`sync-meta:${feedId}`);

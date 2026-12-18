@@ -201,8 +201,8 @@ export interface CalendarFeed {
   sharedWithFamily: boolean;
   /** When true, the current user has chosen not to display this feed in their views. */
   hiddenByUser: boolean;
-  /** 'background' draws the feed as schedule zones behind events (e.g. an ideal-schedule calendar). */
-  display?: 'events' | 'background';
+  /** 'events' (default) draws foreground events, 'quiet' draws quiet background events, and 'background' draws schedule zones. */
+  display?: 'events' | 'quiet' | 'background';
 }
 
 export interface CalendarFeedInput {

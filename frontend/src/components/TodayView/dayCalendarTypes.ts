@@ -28,6 +28,8 @@ export interface CalEvent {
   rawEnd?: string;
   /** From a feed shown as background zones: drawn as a band behind events, not as an event. */
   background?: boolean;
+  /** From a feed shown as quiet background events. */
+  quiet?: boolean;
   /**
    * Routine occurrences. `current` is the task's own placement and moves like any placed task;
    * `projected` is an upcoming occurrence with no task yet, drawn dashed and not movable.

@@ -176,7 +176,7 @@ export function useCreateFeed() {
 export function useUpdateFeed() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: Partial<CalendarFeedInput & { enabled: boolean; sharedWithFamily: boolean; hiddenByUser: boolean; display: 'events' | 'background' }> }) =>
+    mutationFn: ({ id, updates }: { id: string; updates: Partial<CalendarFeedInput & { enabled: boolean; sharedWithFamily: boolean; hiddenByUser: boolean; display: 'events' | 'quiet' | 'background' }> }) =>
       updateCalendarFeed(id, updates),
     onSuccess: async (_, { id, updates }) => {
       // hiddenByUser and sharedWithFamily don't touch the mirror — skip sync

@@ -620,6 +620,7 @@ export function DayCalendar({
     const placed = isPlacedTaskEventType(event.type);
     const taskChrome = placed ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
     const extChrome = externalCalendarChrome(event);
+    const barPadding = extChrome && extChrome.boxShadow !== 'none' ? 3 : 0;
 
     const lane = overlapLayout.get(event.id) ?? { column: 0, columnCount: 1 };
     const { column: laneCol, columnCount: laneCount } = lane;
@@ -646,9 +647,9 @@ export function DayCalendar({
       ...(taskChrome
         ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
         : extChrome
-          ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius }
+          ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius, boxShadow: extChrome.boxShadow }
           : {}),
-      padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px`,
+      padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px ${paddingY}px ${(laneCount > 1 ? 6 : 12) + barPadding}px`,
       overflow: 'hidden',
       pointerEvents: 'auto',
       zIndex: isActiveDrag
@@ -671,10 +672,11 @@ export function DayCalendar({
       : null;
 
   const renderOverflowEvent = (event: CalEvent) => {
-    const chrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome(event.type === 'vital') : externalCalendarChrome(event);
+    const extChrome = externalCalendarChrome(event);
+    const chrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome(event.type === 'vital') : extChrome;
     const title = (
       <>
-        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
+        <div style={{ fontWeight: extChrome?.titleWeight ?? 600, overflow: 'hidden', textOverflow: 'ellipsis', ...(event.completed ? completedTitleStyle : {}) }}>
           {event.type === 'vital' && <Star size={calendarSize.star} color={colors.coral} fill={colors.coral} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />}
           {event.routine && <span aria-label="Routine">↻ </span>}{event.title}
         </div>
@@ -686,14 +688,15 @@ export function DayCalendar({
     const style: React.CSSProperties = {
       width: '100%',
       textAlign: 'left',
-      padding: '8px 10px',
+      padding: extChrome && extChrome.boxShadow !== 'none' ? '8px 10px 8px 13px' : '8px 10px',
+      boxShadow: extChrome?.boxShadow,
       background: chrome?.background,
       border: chrome?.border,
       borderRadius: chrome?.borderRadius,
       fontFamily: 'inherit',
       fontSize: typeSize.calendarTitle,
       color: chrome?.titleColor,
-      ...(event.routine === 'projected' ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}` } : {}),
+      ...(event.routine === 'projected' ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}`, boxShadow: 'none' } : {}),
       ...(event.completed ? completedTaskChrome : {}),
     };
     if (isPlacedTaskEventType(event.type) && (readOnly || event.completed || !onPlacedTaskInList)) {
@@ -784,13 +787,13 @@ export function DayCalendar({
                     flex: 1,
                     minHeight: `${ALL_DAY_ROW_HEIGHT}px`,
                     ...calendarEventTitleStyle,
-                    ...(taskChrome ? { color: taskChrome.titleColor } : extChrome ? { color: extChrome.titleColor } : {}),
-                    padding: '4px 12px',
+                    ...(taskChrome ? { color: taskChrome.titleColor } : extChrome ? { color: extChrome.titleColor, fontWeight: extChrome.titleWeight } : {}),
+                    padding: extChrome && extChrome.boxShadow !== 'none' ? '4px 12px 4px 15px' : '4px 12px',
                     ...calendarEventCardChrome,
                     ...(taskChrome
                       ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
                       : extChrome
-                        ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius }
+                        ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius, boxShadow: extChrome.boxShadow }
                         : {}),
                     display: 'flex',
                     alignItems: 'center',
@@ -1170,7 +1173,7 @@ export function DayCalendar({
               <>
                 <div style={{
                   ...calendarEventTitleStyle,
-                  ...(extChrome ? { color: extChrome.titleColor } : {}),
+                  ...(extChrome ? { color: extChrome.titleColor, fontWeight: extChrome.titleWeight } : {}),
                 }}>{event.title}</div>
                 {event.duration * PX_PER_HOUR - 4 >= calendarSize.timeLabelMinHeight && <div style={{ fontSize: typeSize.calendarMeta, color: extChrome?.metaColor }}>{formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}</div>}
                 {event.busy === false && (
