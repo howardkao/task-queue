@@ -26,6 +26,43 @@ export function isPlacedTaskEventType(type: CalEvent['type']): boolean {
   return type === 'vital' || type === 'task';
 }
 
+export function isFyiEvent(event: CalEvent): boolean {
+  return event.busy === false && !event.background && !event.placedTaskId && !isPlacedTaskEventType(event.type);
+}
+
+export function formatCompactRange(startHour: number, endHour: number): string {
+  const format = (hour: number) => {
+    const totalMinutes = Math.round(hour * 60);
+    const minutes = totalMinutes % 60;
+    const displayHour = Math.floor(totalMinutes / 60) % 12 || 12;
+    return minutes ? `${displayHour}:${String(minutes).padStart(2, '0')}` : String(displayHour);
+  };
+  return `${format(startHour)}–${format(endHour)}`;
+}
+
+export function firstOpenStretch(
+  zoneStart: number,
+  zoneEnd: number,
+  cards: readonly Pick<CalEvent, 'startHour' | 'duration'>[],
+  minHours: number,
+): number | null {
+  let cursor = zoneStart;
+  for (const card of [...cards].sort((a, b) => a.startHour - b.startHour)) {
+    if (card.startHour >= zoneEnd) break;
+    const cardEnd = card.startHour + Math.max(card.duration * PX_PER_HOUR - 4, 24) / PX_PER_HOUR;
+    if (cardEnd <= cursor) continue;
+    if (card.startHour >= cursor + minHours) return cursor;
+    cursor = Math.max(cursor, cardEnd);
+  }
+  return zoneEnd >= cursor + minHours ? cursor : null;
+}
+
+export function allDayContentSyncKey(events: CalEvent[]): string {
+  return JSON.stringify(events.filter(e => e.allDay || isFyiEvent(e)).map(e => [
+    e.id, e.title, e.allDay, e.startHour, e.duration, isFyiEvent(e),
+  ]));
+}
+
 /** Placed tasks the user can drag, resize or remove; projected routine occurrences are not. */
 export function isMovableTaskEvent(event: CalEvent): boolean {
   return isPlacedTaskEventType(event.type) && event.routine !== 'projected' && !event.completed;

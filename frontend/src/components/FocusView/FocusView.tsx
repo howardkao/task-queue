@@ -22,7 +22,7 @@ import { CalendarSettingsDrawer, useCalendarHours } from '../TodayView/CalendarS
 import { DayCalendar } from '../TodayView/DayCalendar';
 import { PX_PER_HOUR } from '../TodayView/dayCalendarConstants';
 import type { CalendarQuickAddSlot, PlacedTaskDragPreview } from '../TodayView/dayCalendarTypes';
-import { formatHourMinute, getTimedDragStart, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
+import { allDayContentSyncKey, formatHourMinute, getTimedDragStart, markRoutineConflicts } from '../TodayView/dayCalendarUtils';
 import { calendarEventTypeForTask, getCalendarEventsForDay, getNowAndNext } from '../TodayView/todayCalendarBridge';
 import { formatDateHeader } from '../TodayView/todayDateUtils';
 import { useCalendarTaskPlacement } from '../TodayView/useCalendarTaskPlacement';
@@ -362,7 +362,7 @@ export function FocusView() {
             date={formatDateHeader(now, true)}
             dateKey={today}
             events={events}
-            allDayLayoutSyncKey={today}
+            allDayLayoutSyncKey={`${today}:${allDayContentSyncKey(events)}`}
             startHour={wakeUpHour}
             endHour={bedTimeHour}
             compact={isMobile}

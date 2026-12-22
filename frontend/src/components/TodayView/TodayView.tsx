@@ -37,7 +37,7 @@ import {
   isCalendarScrollAtPastLimit,
 } from '../../calendar/calendarLimits';
 import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
-import { formatHourMinute, getTimedDragStart, markRoutineConflicts } from './dayCalendarUtils';
+import { allDayContentSyncKey, formatHourMinute, getTimedDragStart, isFyiEvent, markRoutineConflicts } from './dayCalendarUtils';
 import { deadlineDayKey, decodePlacementOnDay, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
 import {
   calendarEventTypeForTask,
@@ -233,7 +233,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   }, [isMobile]);
 
   const dateKeys = useMemo(() => visibleDates.map(toDateKey), [visibleDates]);
-  const calendarAllDayLayoutSyncKey = useMemo(() => dateKeys.join(','), [dateKeys]);
   const dateKeysRef = useRef(dateKeys);
   dateKeysRef.current = dateKeys;
   const todayKey = toDateKey(new Date());
@@ -407,8 +406,12 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   }, [autoScrollRangeKey, dateKeys, wakeUpHour, bedTimeHour]);
 
   const maxAllDayCount = useMemo(() => {
-    return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay).length), 0);
+    return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay || isFyiEvent(e)).length), 0);
   }, [eventsPerDay]);
+  const calendarAllDayLayoutSyncKey = useMemo(
+    () => JSON.stringify([dateKeys, eventsPerDay.map(allDayContentSyncKey)]),
+    [dateKeys, eventsPerDay],
+  );
 
   const allDayHeightsRef = useRef<Map<string, number>>(new Map());
   const [allDayHeight, setAllDayHeight] = useState<number | undefined>(undefined);
@@ -428,12 +431,6 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     const max = Math.max(...m.values());
     setAllDayHeight((prev) => (prev === max ? prev : max));
   }, []);
-
-  // Reset measurements when visible dates change
-  useEffect(() => {
-    allDayHeightsRef.current.clear();
-    setAllDayHeight(undefined);
-  }, [dateKeys.join(',')]);
 
   const registerDayGrid = useCallback((dk: string, el: HTMLDivElement | null) => {
     const m = dayGridElementsRef.current;

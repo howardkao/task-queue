@@ -10,9 +10,12 @@ import { DayCalendarEventModal } from './DayCalendarEventModal';
 import { ALL_DAY_ROW_HEIGHT, PX_PER_HOUR, SLOT_HEIGHT, SNAP, PLACED_TASK_PRE_DRAG_MOVE_PX } from './dayCalendarConstants';
 import {
   externalCalendarChrome,
+  firstOpenStretch,
+  formatCompactRange,
   formatHourMinute,
   formatTimeLabel,
   isPlacedTaskEventType,
+  isFyiEvent,
   isMovableTaskEvent,
   snapToGrid,
 } from './dayCalendarUtils';
@@ -29,9 +32,6 @@ function routineTooltip(event: CalEvent, readOnly: boolean): string | undefined 
   return event.conflictWith ? `${base}. Overlaps ${event.conflictWith}.` : base;
 }
 
-/** Right-hand column kept clear of events on days with background zones, so zone names stay readable. */
-const ZONE_LABEL_RAIL_PX = 64;
-const ZONE_LABEL_RAIL_PX_WIDE = 96;
 /** Horizontal overlap between adjacent lane columns: step = (1 − this) × card width. */
 const OVERLAP_LANE_OVERLAP_FRACTION = 0.3;
 /** Gap between time labels and timed-event cards (must match timed track `left` below). */
@@ -176,6 +176,7 @@ export function DayCalendar({
 }: DayCalendarProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const allDaySectionRef = useRef<HTMLDivElement | null>(null);
+  const allDayContentRef = useRef<HTMLDivElement | null>(null);
   const [dragOverHour, setDragOverHour] = useState<number | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const slotPressRef = useRef<{ anchor: HTMLButtonElement; pointerId: number; x: number; y: number; released: boolean } | null>(null);
@@ -557,29 +558,38 @@ export function DayCalendar({
 
   const timeColWidth = showLabels ? (compact ? 40 : 60) : 0;
 
-  const { allDayEvents, timedEvents, zones } = useMemo(() => {
+  const { allDayEvents, timedEvents, zones, fyiEvents } = useMemo(() => {
     return {
-      allDayEvents: events.filter(e => e.allDay),
+      allDayEvents: events.filter(e => e.allDay && !isFyiEvent(e)),
+      fyiEvents: events.filter(isFyiEvent).sort((a, b) =>
+        Number(!!b.allDay) - Number(!!a.allDay)
+        || (a.allDay ? 0 : a.startHour - b.startHour)
+        || a.title.localeCompare(b.title)),
       // Background zones never take part in lanes, overflow chips or drag targets.
-      timedEvents: events.filter(e => !e.allDay && !e.background),
+      timedEvents: events.filter(e => !e.allDay && !e.background && !isFyiEvent(e)),
       zones: events
         .filter(e => !e.allDay && e.background)
         .slice()
         .sort((a, b) => a.startHour - b.startHour),
     };
   }, [events]);
-  const zoneRailPx = zones.length > 0 ? (compact ? ZONE_LABEL_RAIL_PX : ZONE_LABEL_RAIL_PX_WIDE) : 0;
+  const showAllDaySection = showEmptyAllDayRow || maxAllDayCount > 0 || fyiEvents.length > 0;
 
   // Measure all-day content height after layout; re-run when visible range, events, or column width change.
   useLayoutEffect(() => {
-    if (!onAllDayHeightMeasured || !allDaySectionRef.current) return;
-    const el = allDaySectionRef.current;
-    const report = () => onAllDayHeightMeasured(dateKey, el.scrollHeight);
+    if (!onAllDayHeightMeasured) return;
+    const el = allDayContentRef.current;
+    if (!el) {
+      onAllDayHeightMeasured(dateKey, 0);
+      return;
+    }
+    // Measure natural content independently of the synchronized section height.
+    const report = () => onAllDayHeightMeasured(dateKey, el.offsetHeight + 1);
     report();
     const ro = new ResizeObserver(() => report());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [dateKey, allDayEvents.length, allDayLayoutSyncKey, onAllDayHeightMeasured]);
+  }, [dateKey, showAllDaySection, allDayLayoutSyncKey, onAllDayHeightMeasured]);
 
   const timedEventsForLayout = useMemo(() => {
     if (!interacting) return timedEvents;
@@ -743,7 +753,7 @@ export function DayCalendar({
         {isToday && <span style={{ marginLeft: radius.chip, padding: '1px 6px', borderRadius: radius.pill, background: colors.ink, color: colors.surface, fontSize: typeSize.calendarMeta }}>Today</span>}
       </div>
 
-      {(showEmptyAllDayRow || maxAllDayCount > 0) && (
+      {showAllDaySection && (
         <div
           ref={allDaySectionRef}
           onDragOver={readOnly ? undefined : (ev) => {
@@ -757,16 +767,35 @@ export function DayCalendar({
             }
           }}
           style={{
-          padding: '4px 4px',
           borderBottom: `1px solid ${whiteCard ? colors.lineSoft : colors.line}`,
           background: 'transparent',
+          ...(allDayHeight != null ? { minHeight: `${allDayHeight}px` } : {}),
+        }}
+        >
+          <div ref={allDayContentRef} style={{
+          padding: '4px 4px',
           display: 'flex',
           flexDirection: 'column',
           gap: '2px',
-          ...(showEmptyAllDayRow ? { minHeight: '18px' } : {}),
-          ...(allDayHeight != null ? { height: `${allDayHeight}px` } : {}),
-        }}
-        >
+          ...(showEmptyAllDayRow ? { minHeight: '17px' } : {}),
+        }}>
+          {fyiEvents.length > 0 && (
+            <div style={{ padding: '6px 0 6px 6px', background: whiteCard ? colors.surface : colors.paper }}>
+              {fyiEvents.map(event => {
+                const time = event.allDay ? 'all day' : formatCompactRange(event.startHour, event.startHour + event.duration);
+                return (
+                  <button key={event.id} type="button" title={`${event.title} · ${time}`} onClick={() => setSelectedEvent(event)} style={{
+                    width: '100%', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer',
+                    textAlign: 'left', fontFamily: 'inherit', fontSize: typeSize.calendarMeta, lineHeight: '18px',
+                    display: 'flex', gap: '7px',
+                  }}>
+                    <span style={{ color: colors.ink3, fontVariantNumeric: 'tabular-nums', flex: 'none', width: '58px' }}>{time}</span>
+                    <span style={{ color: colors.ink2, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{event.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {allDayEvents.map(event => {
             const isUserTask = isPlacedTaskEventType(event.type);
             const taskChrome = isUserTask ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
@@ -835,6 +864,7 @@ export function DayCalendar({
               </div>
             );
           })}
+          </div>
         </div>
       )}
       </div>
@@ -987,10 +1017,12 @@ export function DayCalendar({
             {zones.map(zone => {
               const p = getZoneChrome(zone);
               const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
+              const labelStart = firstOpenStretch(Math.max(zone.startHour, startHour), Math.min(zone.startHour + zone.duration, endHour), timedEventsForLayout, 0.18);
+              if (labelStart === null) return null;
               return (
                 <div key={zone.id} style={{
                   position: 'absolute', right: radius.chip,
-                  top: (zone.startHour - startHour) * PX_PER_HOUR + 1,
+                  top: (labelStart - startHour) * PX_PER_HOUR + 1,
                   maxWidth: 'calc(100% - 12px)', padding: '0 4px',
                   background: isCurrent ? p.currentBackground : p.background,
                   color: p.titleColor, borderRadius: radius.chip,
@@ -1084,7 +1116,7 @@ export function DayCalendar({
           style={{
             position: 'absolute',
             left: `${timeColWidth + TIMED_TRACK_LEFT_GUTTER_PX}px`,
-            right: `${TIMED_TRACK_RIGHT_MARGIN_PX + zoneRailPx}px`,
+            right: `${TIMED_TRACK_RIGHT_MARGIN_PX}px`,
             top: 0,
             bottom: 0,
             overflow: 'hidden',
@@ -1176,12 +1208,6 @@ export function DayCalendar({
                   ...(extChrome ? { color: extChrome.titleColor, fontWeight: extChrome.titleWeight } : {}),
                 }}>{event.title}</div>
                 {event.duration * PX_PER_HOUR - 4 >= calendarSize.timeLabelMinHeight && <div style={{ fontSize: typeSize.calendarMeta, color: extChrome?.metaColor }}>{formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}</div>}
-                {event.busy === false && (
-                  <div style={{
-                    fontSize: '10px',
-                    color: extChrome?.metaColor ?? colors.ink3,
-                  }}>available</div>
-                )}
               </>
             )}
           </div>

@@ -1,4 +1,5 @@
 import type { CalEvent } from './dayCalendarTypes';
+import { isFyiEvent } from './dayCalendarUtils';
 import type { CalendarEvent, CalendarFeed, CalendarResponse, PlannerScope, Task } from '../../types';
 
 /** Fallback mock events when no iCal feeds configured */
@@ -97,7 +98,7 @@ export function getNowAndNext(events: CalEvent[], hour: number, tasks: TodayPlac
     .sort((a, b) => a.startHour - b.startHour);
   const calendarEvents = events.filter(item =>
     !item.background && !item.allDay && !item.placedTaskId && !item.completed
-    && item.type !== 'task' && item.type !== 'vital',
+    && item.type !== 'task' && item.type !== 'vital' && !isFyiEvent(item),
   );
   const zone = zones.find(inProgress) ?? null;
   // Prefer foreground events, then the most recent start, then the shorter duration.
