@@ -233,3 +233,18 @@
   outline-offset: 2px;
 }
 .calendar-complete:hover, .calendar-complete:focus-visible { color: var(--foreground) !important; }
+
+.calendar-peek-face {
+  pointer-events: none;
+  transition: left 160ms ease-out, width 160ms ease-out;
+}
+
+.calendar-peek-face button {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-peek-face {
+    transition: none;
+  }
+}

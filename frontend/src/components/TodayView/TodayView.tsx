@@ -166,6 +166,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   usePreserveExpandedTaskRowScroll(expandedTaskId, getTaskListScrollParent, listScrollStabilizeKey);
   const dayGridElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [calendarResizeActive, setCalendarResizeActive] = useState(false);
   const [placedTaskDragPreview, setPlacedTaskDragPreview] = useState<PlacedTaskDragPreview | null>(null);
   const [quickAddSlot, setQuickAddSlot] = useState<CalendarQuickAddSlot | null>(null);
   const sidebarDropDurationHoursRef = useRef(defaultPlacementDurationHoursForTaskSize(null));
@@ -965,6 +966,8 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                 onQuickAddSlotChange={setQuickAddSlot}
                 quickAddForFamily={plannerScope === 'family'}
                 onPlacedTaskDragPreviewChange={setPlacedTaskDragPreview}
+                calendarResizeActive={calendarResizeActive}
+                onResizeActiveChange={setCalendarResizeActive}
                 activePlacedDragTaskId={placedTaskDragPreview?.taskId ?? null}
                 sidebarDropDurationHoursRef={sidebarDropDurationHoursRef}
               />

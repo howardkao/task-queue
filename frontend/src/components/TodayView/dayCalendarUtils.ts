@@ -138,3 +138,30 @@ export function findFreeSlot(
 
   return 13;
 }
+
+type TimedRange = Pick<CalEvent, 'startHour' | 'duration'>;
+
+export function timedRangesOverlap(a: TimedRange, b: TimedRange): boolean {
+  return a.startHour < b.startHour + b.duration && b.startHour < a.startHour + a.duration;
+}
+
+export function getPeekedCardIds(
+  cards: readonly CalEvent[], zones: readonly CalEvent[], peekAll: boolean, hoveredId: string | null,
+): Set<string> {
+  if (!zones.length) return new Set();
+  if (peekAll) return new Set(cards.map(card => card.id));
+  const hovered = cards.find(card => card.id === hoveredId);
+  if (!hovered || !zones.some(zone => timedRangesOverlap(zone, hovered))) return new Set();
+  return new Set(cards.filter(card => card.id === hovered.id || timedRangesOverlap(card, hovered)).map(card => card.id));
+}
+
+export function getCoveredZoneIds(zones: readonly CalEvent[], placement: TimedRange | null): Set<string> {
+  return new Set(placement ? zones.filter(zone => timedRangesOverlap(zone, placement)).map(zone => zone.id) : []);
+}
+
+export function getPeekFaceGeometry(a: number, b: number, strip: number, peeked: boolean) {
+  return {
+    left: peeked ? `calc(-1 * min(${a * strip}px, ${a / b * 45}%))` : 'calc(0% + 0px)',
+    width: peeked ? `calc(100% - min(${b * strip}px, 45%))` : 'calc(100% - 0px)',
+  };
+}

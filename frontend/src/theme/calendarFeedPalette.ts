@@ -105,12 +105,12 @@ export function hslAlpha(channels: string, alpha: number): string {
  * `fg` is the label and progress color, `deep` the Now card title, `stripe` the Next card accent.
  */
 const ZONE_HUES = [
-  { bg: '#E2F2F1', now: '#CBE8E6', fg: '#1F6B66', deep: '#0B3A37', stripe: '#86C9C4' }, // teal
-  { bg: '#EFEAF9', now: '#E0D6F4', fg: '#58479A', deep: '#2A1F55', stripe: '#B9A8E6' }, // lavender
-  { bg: '#F6EEE0', now: '#EEDFC4', fg: '#7A5216', deep: '#3D2905', stripe: '#DDBF86' }, // sand
-  { bg: '#E5F3EA', now: '#D0EBDA', fg: '#256A40', deep: '#123D24', stripe: '#8CCBA4' }, // green
-  { bg: '#E8EFFB', now: '#D3E2FA', fg: '#2C5AA0', deep: '#102A52', stripe: '#8FB3EA' }, // blue
-  { bg: '#EAEBF0', now: '#DADDE6', fg: '#4A5266', deep: '#1F2433', stripe: '#AAB0C0' }, // night
+  { bg: '#E2F2F1', covered: '#B9DFDC', now: '#CBE8E6', fg: '#1F6B66', deep: '#0B3A37', stripe: '#86C9C4' }, // teal
+  { bg: '#EFEAF9', covered: '#D6C8F1', now: '#E0D6F4', fg: '#58479A', deep: '#2A1F55', stripe: '#B9A8E6' }, // lavender
+  { bg: '#F6EEE0', covered: '#E8D3AD', now: '#EEDFC4', fg: '#7A5216', deep: '#3D2905', stripe: '#DDBF86' }, // sand
+  { bg: '#E5F3EA', covered: '#BDE2CA', now: '#D0EBDA', fg: '#256A40', deep: '#123D24', stripe: '#8CCBA4' }, // green
+  { bg: '#E8EFFB', covered: '#C3D7F7', now: '#D3E2FA', fg: '#2C5AA0', deep: '#102A52', stripe: '#8FB3EA' }, // blue
+  { bg: '#EAEBF0', covered: '#CDD1DC', now: '#DADDE6', fg: '#4A5266', deep: '#1F2433', stripe: '#AAB0C0' }, // night
 ] as const;
 
 function zoneHue(title: string | undefined | null) {
@@ -124,6 +124,7 @@ export function getZoneChrome(zone: { title?: string | null }) {
   return {
     background: hue.bg,
     currentBackground: hue.now,
+    coveredBackground: hue.covered,
     titleColor: hue.fg,
     deepColor: hue.deep,
     stripeColor: hue.stripe,

@@ -11,6 +11,10 @@ import { ALL_DAY_ROW_HEIGHT, PX_PER_HOUR, SLOT_HEIGHT, SNAP, PLACED_TASK_PRE_DRA
 import {
   externalCalendarChrome,
   firstOpenStretch,
+  getPeekedCardIds,
+  getCoveredZoneIds,
+  getPeekFaceGeometry,
+  timedRangesOverlap,
   formatCompactRange,
   formatHourMinute,
   formatTimeLabel,
@@ -106,6 +110,34 @@ function CompletionCircle({ event, taskId, onComplete }: { event: CalEvent; task
   );
 }
 
+function useSidebarGridDrag(
+  gridRef: MutableRefObject<HTMLDivElement | null>,
+  setDragOverHour: (hour: number | null) => void,
+) {
+  const [overGrid, setOverGrid] = useState(false);
+  useEffect(() => {
+    const onDragOver = (event: DragEvent) => {
+      const grid = event.target instanceof Element ? event.target.closest('[data-calendar-timed-grid]') : null;
+      const isTaskDrag = event.dataTransfer?.types.includes('task-id') === true;
+      setOverGrid(isTaskDrag && !!grid);
+      if (!isTaskDrag || grid !== gridRef.current) setDragOverHour(null);
+    };
+    const clear = () => {
+      setOverGrid(false);
+      setDragOverHour(null);
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', clear, true);
+    window.addEventListener('dragend', clear);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', clear, true);
+      window.removeEventListener('dragend', clear);
+    };
+  }, [gridRef, setDragOverHour]);
+  return overGrid;
+}
+
 interface DayCalendarProps {
   date: string;
   dateKey: string;
@@ -143,6 +175,8 @@ interface DayCalendarProps {
   computeAllDayDragDateKey?: (clientX: number, prevDateKey: string) => string;
   onPlacedTaskDragPreviewChange?: (preview: PlacedTaskDragPreview | null) => void;
   activePlacedDragTaskId?: string | null;
+  calendarResizeActive?: boolean;
+  onResizeActiveChange?: (active: boolean) => void;
   onTaskDrop?: (taskId: string, startHour: number, dateKey: string) => void;
   onTaskMove?: (taskId: string, startHour: number, dateKey: string) => void;
   onTaskAllDayMove?: (taskId: string, dateKey: string) => void;
@@ -170,6 +204,7 @@ export function DayCalendar({
   computeAllDayDragDateKey,
   onPlacedTaskDragPreviewChange,
   activePlacedDragTaskId = null,
+  calendarResizeActive = false, onResizeActiveChange,
   onTaskDrop, onTaskMove, onTaskAllDayMove, onTaskResize, onTaskRemove,
   quickAddSlot, onQuickAddSlotChange, quickAddInsideColumn = false, quickAddForFamily = false,
   sidebarDropDurationHoursRef,
@@ -178,6 +213,8 @@ export function DayCalendar({
   const allDaySectionRef = useRef<HTMLDivElement | null>(null);
   const allDayContentRef = useRef<HTMLDivElement | null>(null);
   const [dragOverHour, setDragOverHour] = useState<number | null>(null);
+  const sidebarGridDrag = useSidebarGridDrag(gridRef, setDragOverHour);
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const slotPressRef = useRef<{ anchor: HTMLButtonElement; pointerId: number; x: number; y: number; released: boolean } | null>(null);
   const [now, setNow] = useState(new Date());
@@ -267,10 +304,6 @@ export function DayCalendar({
     hour = Math.max(startHour, Math.min(hour, endHour - duration));
     setDragOverHour(hour);
   }, [yToHour, startHour, endHour, sidebarDropDurationHoursRef]);
-
-  const handleDragLeave = useCallback(() => {
-    setDragOverHour(null);
-  }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -508,6 +541,9 @@ export function DayCalendar({
     window.addEventListener('pointercancel', onUp);
   }, []);
 
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => resizeCleanupRef.current?.(), []);
+
   const handleResizePointerDown = useCallback((e: React.PointerEvent, eventId: string) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -521,6 +557,8 @@ export function DayCalendar({
       currentDuration: event.duration,
     };
 
+    resizeCleanupRef.current?.();
+    onResizeActiveChange?.(true);
     setInteracting({
       type: 'resize',
       eventId,
@@ -546,15 +584,22 @@ export function DayCalendar({
         onTaskResize?.(eventId.replace('task-', ''), stateRef.currentDuration);
       }
       setInteracting(null);
+      cleanup();
+    };
+
+    const cleanup = () => {
+      resizeCleanupRef.current = null;
+      onResizeActiveChange?.(false);
       window.removeEventListener('pointermove', handleMouseMove);
       window.removeEventListener('pointerup', handleMouseUp);
       window.removeEventListener('pointercancel', handleMouseUp);
     };
 
+    resizeCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handleMouseMove);
     window.addEventListener('pointerup', handleMouseUp);
     window.addEventListener('pointercancel', handleMouseUp);
-  }, [events, endHour, onTaskResize]);
+  }, [events, endHour, onTaskResize, onResizeActiveChange]);
 
   const timeColWidth = showLabels ? (compact ? 40 : 60) : 0;
 
@@ -600,6 +645,27 @@ export function DayCalendar({
     );
   }, [timedEvents, interacting]);
 
+  const peekAll = !readOnly && (activePlacedDragTaskId !== null || !!interacting || calendarResizeActive || sidebarGridDrag);
+  const peekStrip = compact || !showLabels ? 80 : 92;
+  const trackInsets = TIMED_TRACK_LEFT_GUTTER_PX + TIMED_TRACK_RIGHT_MARGIN_PX;
+  useEffect(() => {
+    if (peekAll || !timedEvents.some(event => event.id === hoveredCardId)) setHoveredCardId(null);
+  }, [peekAll, timedEvents, hoveredCardId]);
+
+  const peekedIds = getPeekedCardIds(timedEventsForLayout, zones, peekAll, peekAll ? null : hoveredCardId);
+  const peekedCards = timedEventsForLayout.filter(event => peekedIds.has(event.id));
+  const hoveredCard = peekAll ? undefined : timedEventsForLayout.find(event => event.id === hoveredCardId);
+  const labelBlockers = timedEventsForLayout.filter(event => !peekedIds.has(event.id));
+  const placement = peekAll
+    ? interacting
+      ? { startHour: interacting.currentStartHour, duration: interacting.currentDuration }
+      : activePlacedDragTaskId !== null
+        ? timedEventsForLayout.find(event => event.id === `task-${activePlacedDragTaskId}`) ?? null
+        : dragOverHour !== null ? { startHour: dragOverHour, duration: dropDurationHours() } : null
+    : null;
+  const coveredZoneIds = getCoveredZoneIds(zones, placement);
+  const labelAnchor = hoveredCard ?? placement;
+
   const overlapLayout = useMemo(
     () => computeTimedEventOverlapLayout(timedEventsForLayout),
     [timedEventsForLayout],
@@ -617,7 +683,7 @@ export function DayCalendar({
     return { timedOverflowBefore: before, timedOverflowAfter: after };
   }, [timedEventsForLayout, startHour, endHour]);
 
-  const getEventStyle = (event: CalEvent): React.CSSProperties => {
+  const getEventStyles = (event: CalEvent): { outer: React.CSSProperties; face: React.CSSProperties } => {
     const isInteractingResize = interacting?.eventId === event.id;
     const displayStartHour = isInteractingResize ? interacting.currentStartHour : event.startHour;
     const displayDuration = isInteractingResize ? interacting.currentDuration : event.duration;
@@ -647,32 +713,38 @@ export function DayCalendar({
     const isActiveDrag = !readOnly && placed && activePlacedDragTaskId === taskId;
 
     return {
-      position: 'absolute',
-      top: `${top}px`,
-      left: leftExpr,
-      width: cardWidthCalc,
-      right: 'auto',
-      height: `${heightPx}px`,
-      ...calendarEventCardChrome,
-      ...(taskChrome
-        ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
-        : extChrome
-          ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius, boxShadow: extChrome.boxShadow }
+      outer: {
+        position: 'absolute',
+        top: `${top}px`,
+        left: leftExpr,
+        width: cardWidthCalc,
+        right: 'auto',
+        height: `${heightPx}px`,
+        pointerEvents: 'auto',
+        zIndex: isActiveDrag ? 100 : (placed ? 40 : 20) + laneCol,
+        userSelect: 'none',
+        touchAction: isActiveDrag ? 'none' : undefined,
+        cursor: placed ? 'default' : 'pointer',
+      },
+      face: {
+        position: 'absolute',
+        top: 0,
+        height: '100%',
+        ...getPeekFaceGeometry(stepScaled / widthDenom, 1 / widthDenom, peekStrip, peekedIds.has(event.id)),
+        ...calendarEventCardChrome,
+        ...(taskChrome
+          ? { background: taskChrome.background, border: taskChrome.border, borderRadius: taskChrome.borderRadius, boxShadow: taskChrome.boxShadow }
+          : extChrome
+            ? { background: extChrome.background, border: extChrome.border, borderRadius: extChrome.borderRadius, boxShadow: extChrome.boxShadow }
+            : {}),
+        padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px ${paddingY}px ${(laneCount > 1 ? 6 : 12) + barPadding}px`,
+        overflow: 'hidden',
+        ...(event.routine === 'projected'
+          ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}`, boxShadow: 'none' }
           : {}),
-      padding: `${paddingY}px ${laneCount > 1 ? 6 : 12}px ${paddingY}px ${(laneCount > 1 ? 6 : 12) + barPadding}px`,
-      overflow: 'hidden',
-      pointerEvents: 'auto',
-      zIndex: isActiveDrag
-        ? 100
-        : (placed ? 40 : 20) + laneCol,
-      userSelect: 'none',
-      touchAction: isActiveDrag ? 'none' : undefined,
-      cursor: placed ? 'default' : 'pointer',
-      ...(event.routine === 'projected'
-        ? { background: colors.translucentSurface, border: `1px dashed ${colors.dashedBorder}`, boxShadow: 'none' }
-        : {}),
-      ...(event.conflictWith ? { boxShadow: `inset 3px 0 0 ${ROUTINE_CONFLICT_COLOR}` } : {}),
-      ...(event.completed ? completedTaskChrome : {}),
+        ...(event.conflictWith ? { boxShadow: `inset 3px 0 0 ${ROUTINE_CONFLICT_COLOR}` } : {}),
+        ...(event.completed ? completedTaskChrome : {}),
+      },
     };
   };
 
@@ -871,8 +943,8 @@ export function DayCalendar({
 
       <div
         ref={setGridEl}
+        data-calendar-timed-grid=""
         onDragOver={readOnly ? undefined : handleDragOver}
-        onDragLeave={readOnly ? undefined : handleDragLeave}
         onDrop={readOnly ? undefined : handleDrop}
         style={{
           background: whiteCard ? colors.surface : 'transparent',
@@ -1002,7 +1074,7 @@ export function DayCalendar({
                     right: 0,
                     top: `${(zone.startHour - startHour) * PX_PER_HOUR}px`,
                     height: `${zone.duration * PX_PER_HOUR}px`,
-                    background: isCurrent ? p.currentBackground : p.background,
+                    background: coveredZoneIds.has(zone.id) ? p.coveredBackground : isCurrent ? p.currentBackground : p.background,
                   }}
                 >
 
@@ -1017,19 +1089,27 @@ export function DayCalendar({
             {zones.map(zone => {
               const p = getZoneChrome(zone);
               const isCurrent = isToday && currentHour >= zone.startHour && currentHour < zone.startHour + zone.duration;
-              const labelStart = firstOpenStretch(Math.max(zone.startHour, startHour), Math.min(zone.startHour + zone.duration, endHour), timedEventsForLayout, 0.18);
+              const zoneStart = Math.max(zone.startHour, startHour);
+              const zoneEnd = Math.min(zone.startHour + zone.duration, endHour);
+              // Name the zone beside the hovered or held card; its usual spot may be scrolled away.
+              const stripLabel = labelAnchor && (peekAll || peekedIds.size)
+                ? firstOpenStretch(Math.max(zoneStart, labelAnchor.startHour), Math.min(zoneEnd, labelAnchor.startHour + labelAnchor.duration), labelBlockers, 0.18)
+                : null;
+              const labelStart = stripLabel ?? firstOpenStretch(zoneStart, zoneEnd, labelBlockers, 0.18);
               if (labelStart === null) return null;
+              const onStrip = peekedCards.some(card => timedRangesOverlap(card, { startHour: labelStart, duration: 0.18 }));
               return (
                 <div key={zone.id} style={{
                   position: 'absolute', right: radius.chip,
                   top: (labelStart - startHour) * PX_PER_HOUR + 1,
-                  maxWidth: 'calc(100% - 12px)', padding: '0 4px',
-                  background: isCurrent ? p.currentBackground : p.background,
+                  maxWidth: onStrip ? `calc(min(${peekStrip}px, 45% - ${trackInsets * 0.45}px) - ${radius.chip - TIMED_TRACK_RIGHT_MARGIN_PX}px)` : 'calc(100% - 12px)',
+                  boxSizing: onStrip ? 'border-box' : undefined, padding: '0 4px',
+                  background: coveredZoneIds.has(zone.id) ? p.coveredBackground : isCurrent ? p.currentBackground : p.background,
                   color: p.titleColor, borderRadius: radius.chip,
                   fontSize: typeSize.calendarMeta, fontWeight: 600,
                   textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                 }}>
-                  {isCurrent && <span style={{ background: p.titleColor, color: colors.surface, borderRadius: radius.chip, padding: '0 3px', marginRight: 4, fontSize: typeSize.tag }}>NOW</span>}
+                  {isCurrent && !onStrip && <span style={{ background: p.titleColor, color: colors.surface, borderRadius: radius.chip, padding: '0 3px', marginRight: 4, fontSize: typeSize.tag }}>NOW</span>}
                   {zone.title}
                 </div>
               );
@@ -1084,7 +1164,7 @@ export function DayCalendar({
                 position: 'absolute',
                 top: `${top}px`,
                 left: `${timeColWidth + TIMED_TRACK_LEFT_GUTTER_PX}px`,
-                right: `${TIMED_TRACK_RIGHT_MARGIN_PX}px`,
+                right: peekAll && zones.length ? `calc(${TIMED_TRACK_RIGHT_MARGIN_PX}px + min(${peekStrip}px, 45% - ${(timeColWidth + trackInsets) * 0.45}px))` : `${TIMED_TRACK_RIGHT_MARGIN_PX}px`,
                 height: `${heightPx}px`,
                 background: colors.dragPreview,
                 borderRadius: '6px',
@@ -1129,11 +1209,16 @@ export function DayCalendar({
           const taskChrome = isPlacedTaskEventType(event.type) ? getPlacedTaskCalendarChrome(event.type === 'vital') : null;
           const taskId = event.id.replace('task-', '');
           const movable = !readOnly && isMovableTaskEvent(event);
+          const styles = getEventStyles(event);
           return (
           <div
             key={event.id}
             data-calendar-task-id={movable ? taskId : undefined}
-            style={getEventStyle(event)}
+            style={styles.outer}
+            onPointerEnter={(e) => {
+              if (!peekAll && e.pointerType === 'mouse' && e.buttons === 0) setHoveredCardId(event.id);
+            }}
+            onPointerLeave={() => setHoveredCardId(id => id === event.id ? null : id)}
             onPointerDown={movable
               ? (ev) => attachPlacedTimedPointerSession(ev, event.id, event)
               : undefined}
@@ -1141,75 +1226,78 @@ export function DayCalendar({
             onClick={(event.type === 'meeting' || event.type === 'personal') ? () => setSelectedEvent(event) : undefined}
             title={routineTooltip(event, readOnly)}
           >
-            {isPlacedTaskEventType(event.type) ? (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-                  {completionCircle(event)}
-                  <div style={{ minWidth: 0, flex: onTaskComplete ? 1 : undefined }}>
-                    <div style={{
-                      ...calendarEventTitleStyle,
-                      ...(taskChrome ? { color: taskChrome.titleColor } : {}),
+            <div className="calendar-peek-face" style={styles.face}>
+              {isPlacedTaskEventType(event.type) ? (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
+                    {completionCircle(event)}
+                    <div style={{ minWidth: 0, flex: onTaskComplete ? 1 : undefined }}>
+                      <div style={{
+                        ...calendarEventTitleStyle,
+                        ...(taskChrome ? { color: taskChrome.titleColor } : {}),
 
-                      ...(event.completed ? completedTitleStyle : {}),
-                    }}>
-                      {event.routine && <span aria-label="Routine" style={{ marginRight: '4px', opacity: 0.7 }}>↻</span>}
-                      {event.type === 'vital' && <Star size={calendarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />}
-                      {event.title}
-                    </div>
-                    {event.conflictWith && (
-                      <div style={{ fontSize: '10px', color: ROUTINE_CONFLICT_COLOR, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        Overlaps {event.conflictWith}
+                        ...(event.completed ? completedTitleStyle : {}),
+                      }}>
+                        {event.routine && <span aria-label="Routine" style={{ marginRight: '4px', opacity: 0.7 }}>↻</span>}
+                        {event.type === 'vital' && <Star size={calendarSize.star} fill={colors.coral} color={colors.coral} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />}
+                        {event.title}
                       </div>
+                      {event.conflictWith && (
+                        <div style={{ fontSize: '10px', color: ROUTINE_CONFLICT_COLOR, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          Overlaps {event.conflictWith}
+                        </div>
+                      )}
+                    </div>
+                    {movable && onTaskRemove && (
+                      <button
+                        type="button"
+                        onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
+                        onPointerDown={(ev) => ev.stopPropagation()}
+                        style={removeFromCalendarButtonStyle}
+                        title="Remove from calendar"
+                        aria-label="Remove from calendar"
+                      >
+                        ×
+                      </button>
                     )}
                   </div>
-                  {movable && onTaskRemove && (
-                    <button
-                      type="button"
-                      onClick={(ev) => { ev.stopPropagation(); onTaskRemove(taskId); }}
-                      onPointerDown={(ev) => ev.stopPropagation()}
-                      style={removeFromCalendarButtonStyle}
-                      title="Remove from calendar"
-                      aria-label="Remove from calendar"
-                    >
-                      ×
-                    </button>
+                  {movable && (
+                  <div
+                    onPointerDown={(ev) => handleResizePointerDown(ev, event.id)}
+                    style={{
+                      position: 'absolute',
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      height: '14px',
+                      // The handle is a dedicated strip, so it can claim touch gestures outright.
+                      touchAction: 'none',
+                      cursor: 'ns-resize',
+                      pointerEvents: 'auto',
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <div style={{
+                      width: '30px',
+                      height: '3px',
+                      borderRadius: '2px',
+                      background: colors.controlBorder,
+                    }} />
+                  </div>
                   )}
-                </div>
-                {movable && (
-                <div
-                  onPointerDown={(ev) => handleResizePointerDown(ev, event.id)}
-                  style={{
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    height: '14px',
-                    // The handle is a dedicated strip, so it can claim touch gestures outright.
-                    touchAction: 'none',
-                    cursor: 'ns-resize',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                  }}
-                >
+                </>
+              ) : (
+                <>
                   <div style={{
-                    width: '30px',
-                    height: '3px',
-                    borderRadius: '2px',
-                    background: colors.controlBorder,
-                  }} />
-                </div>
-                )}
-              </>
-            ) : (
-              <>
-                <div style={{
-                  ...calendarEventTitleStyle,
-                  ...(extChrome ? { color: extChrome.titleColor, fontWeight: extChrome.titleWeight } : {}),
-                }}>{event.title}</div>
-                {event.duration * PX_PER_HOUR - 4 >= calendarSize.timeLabelMinHeight && <div style={{ fontSize: typeSize.calendarMeta, color: extChrome?.metaColor }}>{formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}</div>}
-              </>
-            )}
+                    ...calendarEventTitleStyle,
+                    ...(extChrome ? { color: extChrome.titleColor, fontWeight: extChrome.titleWeight } : {}),
+                  }}>{event.title}</div>
+                  {event.duration * PX_PER_HOUR - 4 >= calendarSize.timeLabelMinHeight && <div style={{ fontSize: typeSize.calendarMeta, color: extChrome?.metaColor }}>{formatHourMinute(event.startHour)} – {formatHourMinute(event.startHour + event.duration)}</div>}
+                </>
+              )}
+            </div>
           </div>
           );
         })}
