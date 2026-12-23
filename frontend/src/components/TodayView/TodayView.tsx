@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react';
-import { DayCalendar } from './DayCalendar';
+import { DayCalendar, DayCalendarGutter } from './DayCalendar';
 import { TaskSidebar } from './TaskSidebar';
 import {
   useVitalTasks,
@@ -36,7 +36,9 @@ import {
   isCalendarScrollAtFutureLimit,
   isCalendarScrollAtPastLimit,
 } from '../../calendar/calendarLimits';
-import { addDays, formatDateHeader, toDateKey } from './todayDateUtils';
+import { formatDateHeader, toDateKey } from './todayDateUtils';
+import { calendarDayDistance, isWeekend, stepVisibleDays, visibleDays } from './planDays';
+import { useDaySlide } from './useDaySlide';
 import { allDayContentSyncKey, formatHourMinute, getTimedDragStart, isFyiEvent, markRoutineConflicts } from './dayCalendarUtils';
 import { deadlineDayKey, decodePlacementOnDay, getTaskDueInfo, projectOccurrences } from '@task-queue/shared';
 import {
@@ -47,7 +49,7 @@ import {
 import { PX_PER_HOUR } from './dayCalendarConstants';
 import { getCalendarEventAccent, getZoneChrome } from '../../theme/calendarFeedPalette';
 import { colors, radius, typeSize, calendarSize, calendarToolbarButton, shadow, sidebarSize } from '../../theme/tokens';
-import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { RefreshCw, Settings, LoaderCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Star } from 'lucide-react';
 
 /** Height of the sticky "Now" bar above the day grids, and the gap below it. */
 const NOW_BAR_HEIGHT_PX = 34;
@@ -80,7 +82,12 @@ function resolveStickyDateKey(
   clientX: number,
 ): string {
   const idx = orderedKeys.indexOf(prevDateKey);
-  if (idx < 0) return prevDateKey;
+  if (idx < 0) {
+    return orderedKeys.find(key => {
+      const rect = grids.get(key)?.getBoundingClientRect();
+      return rect && clientX >= rect.left && clientX <= rect.right;
+    }) ?? orderedKeys[0];
+  }
   const r = grids.get(prevDateKey)?.getBoundingClientRect();
   if (!r) return prevDateKey;
   if (idx > 0) {
@@ -177,7 +184,12 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
   const { wakeUpHour, bedTimeHour } = calendarHours;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [startDate, setStartDate] = useState<Date>(() => {
+  const [showWeekends, setShowWeekends] = useState(() => readPlannerStorage(plannerScope, 'showWeekends') !== 'false');
+  const weekendsVisible = isMobile || showWeekends;
+  useEffect(() => {
+    writePlannerStorage(plannerScope, 'showWeekends', String(showWeekends));
+  }, [plannerScope, showWeekends]);
+  const [requestedStartDate, setStartDate] = useState<Date>(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
@@ -211,31 +223,34 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
       ? 2
       : dayCount;
 
-  const calendarAtPastLimit = useMemo(
-    () => isCalendarScrollAtPastLimit(startDate, visibleDayCount),
-    [startDate, visibleDayCount],
+  const startDate = useMemo(
+    () => clampStartDateForCalendarScroll(requestedStartDate, visibleDayCount, weekendsVisible),
+    [requestedStartDate, visibleDayCount, weekendsVisible],
   );
-  const calendarAtFutureLimit = useMemo(
-    () => isCalendarScrollAtFutureLimit(startDate, visibleDayCount),
-    [startDate, visibleDayCount],
-  );
+  const calendarAtPastLimit = isCalendarScrollAtPastLimit(startDate, visibleDayCount, weekendsVisible);
+  const calendarAtFutureLimit = isCalendarScrollAtFutureLimit(startDate, visibleDayCount, weekendsVisible);
 
   useEffect(() => {
-    setStartDate((prev) => clampStartDateForCalendarScroll(prev, visibleDayCount));
-  }, [visibleDayCount]);
+    setStartDate(startDate);
+  }, [startDate]);
 
-  // Compute visible dates
-  const visibleDates = useMemo(() => {
-    return Array.from({ length: visibleDayCount }, (_, i) => addDays(startDate, i));
-  }, [startDate, visibleDayCount]);
+  const visibleDates = useMemo(
+    () => visibleDays(startDate, visibleDayCount, weekendsVisible),
+    [startDate, visibleDayCount, weekendsVisible],
+  );
+  const {
+    dates: renderedDates, active: activeSlide, viewportRef: daysViewportRef, trackRef: daysTrackRef,
+    begin: beginSlide, cancel: cancelSlide,
+  } = useDaySlide(visibleDates, weekendsVisible, !isMobile);
 
   useEffect(() => {
     if (!isMobile) setDrawerOpen(false);
   }, [isMobile]);
 
   const dateKeys = useMemo(() => visibleDates.map(toDateKey), [visibleDates]);
-  const dateKeysRef = useRef(dateKeys);
-  dateKeysRef.current = dateKeys;
+  const renderedKeys = useMemo(() => renderedDates.map(toDateKey), [renderedDates]);
+  const renderedKeysRef = useRef(renderedKeys);
+  renderedKeysRef.current = renderedKeys;
   const todayKey = toDateKey(new Date());
   const dueById = useMemo(
     () => new Map([...allListTasks, ...scopedInboxTasks].map((task) => [task.id, getTaskDueInfo(task.deadline, todayKey)])),
@@ -262,7 +277,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     return [...byId.values()];
   }, [allListTasks, routineTasks]);
 
-  const calendarQuery = useEventsForRange(dateKeys[0], Math.max(dateKeys.length, 1), shouldBustCache);
+  const calendarQuery = useEventsForRange(renderedKeys[0], calendarDayDistance(renderedDates[0], renderedDates[renderedDates.length - 1]) + 1, shouldBustCache);
   const apiConfigured = calendarQuery.isConfigured;
   const syncWarnings = calendarQuery.data?.syncWarnings || [];
 
@@ -279,7 +294,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   // Build calendar events per day
   const eventsPerDay = useMemo(() => {
-    return dateKeys.map((dateKey) => {
+    return renderedKeys.map((dateKey) => {
       const events = getCalendarEventsForDay(calendarQuery.data, calendarFeeds, plannerScope, dateKey, todayKey);
 
       for (const task of schedulableCalendarTasks) {
@@ -326,7 +341,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
       }
 
       // Upcoming routine occurrences that have no task yet: drawn dashed at the usual time.
-      const lastDateKey = dateKeys[dateKeys.length - 1];
+      const lastDateKey = renderedKeys[renderedKeys.length - 1];
       for (const task of routineTasks) {
         const occurrenceKey = deadlineDayKey(task.deadline);
         if (!occurrenceKey || !task.usualTime || dateKey <= occurrenceKey) continue;
@@ -346,7 +361,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
       return markRoutineConflicts(events);
     });
-  }, [dateKeys, calendarQuery.data, calendarFeeds, plannerScope, schedulableCalendarTasks, routineTasks, routineTaskIds, todayKey, placedTaskDragPreview, isMobile]);
+  }, [renderedKeys, calendarQuery.data, calendarFeeds, plannerScope, schedulableCalendarTasks, routineTasks, routineTaskIds, todayKey, placedTaskDragPreview, isMobile]);
 
   // Minute tick for the "Now" bar.
   const [nowTick, setNowTick] = useState(() => new Date());
@@ -357,13 +372,13 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
 
   /** Today's current and upcoming schedule, when today is on screen. */
   const nowBar = useMemo(() => {
-    const idx = dateKeys.indexOf(todayKey);
-    if (idx === -1) return null;
+    if (!dateKeys.includes(todayKey)) return null;
+    const idx = renderedKeys.indexOf(todayKey);
     const h = nowTick.getHours() + nowTick.getMinutes() / 60;
     const { zone, event, next } = getNowAndNext(eventsPerDay[idx] ?? [], h);
     if (!zone && !event && !next) return null;
     return { zone, event, next };
-  }, [dateKeys, todayKey, eventsPerDay, nowTick]);
+  }, [dateKeys, renderedKeys, todayKey, eventsPerDay, nowTick]);
 
   // Height of the fixed controls block; date headers stick just below it.
   const stickyTopRef = useRef<HTMLDivElement | null>(null);
@@ -410,15 +425,15 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     return Math.max(...eventsPerDay.map(dayEvents => dayEvents.filter(e => e.allDay || isFyiEvent(e)).length), 0);
   }, [eventsPerDay]);
   const calendarAllDayLayoutSyncKey = useMemo(
-    () => JSON.stringify([dateKeys, eventsPerDay.map(allDayContentSyncKey)]),
-    [dateKeys, eventsPerDay],
+    () => JSON.stringify([renderedKeys, eventsPerDay.map(allDayContentSyncKey)]),
+    [renderedKeys, eventsPerDay],
   );
 
   const allDayHeightsRef = useRef<Map<string, number>>(new Map());
   const [allDayHeight, setAllDayHeight] = useState<number | undefined>(undefined);
 
   const handleAllDayHeightMeasured = useCallback((dk: string, height: number) => {
-    const allowed = new Set(dateKeysRef.current);
+    const allowed = new Set(renderedKeysRef.current);
     if (!allowed.has(dk)) return;
     const m = allDayHeightsRef.current;
     for (const k of [...m.keys()]) {
@@ -535,15 +550,73 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
     ],
   );
 
-  const navigateBack = () =>
-    setStartDate((prev) => clampStartDateForCalendarScroll(addDays(prev, -1), visibleDayCount));
-  const navigateForward = () =>
-    setStartDate((prev) => clampStartDateForCalendarScroll(addDays(prev, 1), visibleDayCount));
+  const navigateTo = (date: Date) => {
+    const next = clampStartDateForCalendarScroll(date, visibleDayCount, weekendsVisible);
+    beginSlide(visibleDays(next, visibleDayCount, weekendsVisible), weekendsVisible);
+    setStartDate(next);
+  };
+  const navigateBy = (days: number) => navigateTo(stepVisibleDays(startDate, days, weekendsVisible));
+  const navigateBack = () => navigateBy(-1);
+  const navigateForward = () => navigateBy(1);
   const goToToday = () => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
-    setStartDate(clampStartDateForCalendarScroll(d, visibleDayCount));
+    navigateTo(d);
   };
+  const toggleWeekends = () => {
+    const next = !showWeekends;
+    const start = clampStartDateForCalendarScroll(startDate, visibleDayCount, next);
+    beginSlide(visibleDays(start, visibleDayCount, next), next, true);
+    setStartDate(start);
+    setShowWeekends(next);
+  };
+  const jump = visibleDayCount === 2 ? 2 : 3;
+  const month = (date: Date) => date.toLocaleDateString('en-US', { month: 'short' });
+  const lastDate = visibleDates[visibleDates.length - 1];
+  const rangeLabel = `${month(startDate)} ${startDate.getDate()} – ${month(startDate) === month(lastDate) ? '' : month(lastDate) + ' '}${lastDate.getDate()}`;
+
+  const renderCalendar = (date: Date, i: number) => (
+    <DayCalendar
+      key={renderedKeys[i]}
+      date={formatDateHeader(date, renderedKeys[i] === todayKey)}
+      dateKey={renderedKeys[i]}
+      events={eventsPerDay[i]}
+      maxAllDayCount={maxAllDayCount}
+      allDayHeight={allDayHeight}
+      allDayLayoutSyncKey={calendarAllDayLayoutSyncKey}
+      onAllDayHeightMeasured={handleAllDayHeightMeasured}
+      startHour={wakeUpHour}
+      endHour={bedTimeHour}
+      compact
+      whiteCard={!isMobile}
+      stickyHeaderTop={stickyTopPx}
+      showLabels={isMobile && i === 0}
+      isToday={renderedKeys[i] === todayKey}
+      registerDayGrid={registerDayGrid}
+      onPlacedTaskInList={focusPlacedTaskInList}
+      computeTimedDragPlacement={computeTimedDragPlacement}
+      computeTimedDragPlacementIfInside={computeTimedDragPlacementIfInside}
+      computeAllDayDragDateKey={computeAllDayDragDateKey}
+      {...placementHandlers}
+      onTaskDrop={(id, hour, key) => {
+        if (dateKeys.includes(key)) placementHandlers.onTaskDrop(id, hour, key);
+      }}
+      onTaskMove={(id, hour, key) => {
+        if (dateKeys.includes(key)) placementHandlers.onTaskMove(id, hour, key);
+      }}
+      onTaskAllDayMove={(id, key) => {
+        if (dateKeys.includes(key)) placementHandlers.onTaskAllDayMove(id, key);
+      }}
+      quickAddSlot={quickAddSlot}
+      onQuickAddSlotChange={setQuickAddSlot}
+      quickAddForFamily={plannerScope === 'family'}
+      onPlacedTaskDragPreviewChange={setPlacedTaskDragPreview}
+      calendarResizeActive={calendarResizeActive}
+      onResizeActiveChange={setCalendarResizeActive}
+      activePlacedDragTaskId={placedTaskDragPreview?.taskId ?? null}
+      sidebarDropDurationHoursRef={sidebarDropDurationHoursRef}
+    />
+  );
 
   const showFamilyInbox = plannerScope === 'family' && scopedInboxTasks.length > 0;
   const sidebarContent = (
@@ -777,7 +850,7 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             style={{
               padding: isMobile ? '12px 12px' : 0,
               boxSizing: 'border-box',
-              minWidth: 'min-content',
+              minWidth: isMobile ? 'min-content' : 0,
             }}
           >
           {/* Controls and the Now bar stay fixed; the day grids scroll beneath them. */}
@@ -814,36 +887,81 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
             <button onClick={goToToday} style={{ ...navBtn, ...touchTarget }}>
               Today
             </button>
-            <button
-              type="button"
-              onClick={navigateBack}
-              disabled={calendarAtPastLimit}
-              style={{
-                ...calendarToolbarButton, ...touchTarget,
-                ...(calendarAtPastLimit ? navBtnDisabled : {}),
-              }}
-              title={calendarAtPastLimit ? 'At earliest date in range' : 'Previous day'}
-              aria-label={calendarAtPastLimit ? 'Previous day (disabled, at range start)' : 'Previous day'}
-            >
-              <ChevronLeft size={calendarSize.toolbarIcon} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={navigateForward}
-              disabled={calendarAtFutureLimit}
-              style={{
-                ...calendarToolbarButton, ...touchTarget,
-                ...(calendarAtFutureLimit ? navBtnDisabled : {}),
-              }}
-              title={calendarAtFutureLimit ? 'At latest date in range' : 'Next day'}
-              aria-label={calendarAtFutureLimit ? 'Next day (disabled, at range end)' : 'Next day'}
-            >
-              <ChevronRight size={calendarSize.toolbarIcon} aria-hidden="true" />
-            </button>
-            
-            <div style={{ flex: 1 }} />
+            {isMobile ? <>
+              <button
+                type="button"
+                onClick={navigateBack}
+                disabled={calendarAtPastLimit}
+                style={{
+                  ...calendarToolbarButton, ...touchTarget,
+                  ...(calendarAtPastLimit ? navBtnDisabled : {}),
+                }}
+                title={calendarAtPastLimit ? 'At earliest date in range' : 'Previous day'}
+                aria-label={calendarAtPastLimit ? 'Previous day (disabled, at range start)' : 'Previous day'}
+              >
+                <ChevronLeft size={calendarSize.toolbarIcon} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={navigateForward}
+                disabled={calendarAtFutureLimit}
+                style={{
+                  ...calendarToolbarButton, ...touchTarget,
+                  ...(calendarAtFutureLimit ? navBtnDisabled : {}),
+                }}
+                title={calendarAtFutureLimit ? 'At latest date in range' : 'Next day'}
+                aria-label={calendarAtFutureLimit ? 'Next day (disabled, at range end)' : 'Next day'}
+              >
+                <ChevronRight size={calendarSize.toolbarIcon} aria-hidden="true" />
+              </button>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ flex: 1 }} />
+
+            </> : <>
+              <div style={{ display: 'flex', flexShrink: 0 }}>
+                {([-jump, -1, 1, jump]).map((days, i) => {
+                  const disabled = days < 0 ? calendarAtPastLimit : calendarAtFutureLimit;
+                  const count = Math.abs(days);
+                  const label = `${days < 0 ? 'Back' : 'Forward'} ${count} ${count === 1 ? 'day' : 'days'}`;
+                  const title = disabled ? `${label} (disabled, at range ${days < 0 ? 'start' : 'end'})` : label;
+                  const Icon = [ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight][i];
+                  return (
+                    <button key={days} type="button" onClick={() => navigateBy(days)} disabled={disabled}
+                      title={title} aria-label={title}
+                      style={{
+                        ...calendarToolbarButton,
+                        borderRadius: i === 0 ? '8px 0 0 8px' : i === 3 ? '0 8px 8px 0' : 0,
+                        marginLeft: i ? -1 : 0,
+                        ...(disabled ? navBtnDisabled : {}),
+                      }}>
+                      <Icon size={calendarSize.toolbarIcon} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              <span aria-live="polite" style={{ flex: 1, minWidth: 0, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {rangeLabel}
+              </span>
+            </>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: isMobile ? undefined : 0 }}>
+              {!isMobile && (
+                <button type="button" role="switch" aria-checked={showWeekends}
+                  onClick={toggleWeekends}
+                  style={{ ...navBtn, border: 'none', padding: 0, gap: 6, whiteSpace: 'nowrap' }}>
+                  Weekends
+                  <span aria-hidden="true" style={{
+                    width: 28, height: 16, borderRadius: radius.pill, padding: 2,
+                    background: showWeekends ? colors.ink : colors.controlBorder,
+                    display: 'flex', alignItems: 'center',
+                  }}>
+                    <span style={{
+                      width: 12, height: 12, borderRadius: radius.pill, background: colors.surface,
+                      transform: `translateX(${showWeekends ? 12 : 0}px)`,
+                      transition: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'transform 180ms ease',
+                    }} />
+                  </span>
+                </button>
+              )}
               <button 
                 onClick={handleRefresh}
                 disabled={calendarQuery.isFetching}
@@ -859,9 +977,10 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
                   <select
                     aria-label="Days shown"
                     value={dayCount}
-                    onChange={(e) =>
-                      setDayCount(parseInt(e.target.value, 10) as DesktopCalendarDayCount)
-                    }
+                    onChange={(e) => {
+                      cancelSlide();
+                      setDayCount(parseInt(e.target.value, 10) as DesktopCalendarDayCount);
+                    }}
                     style={{ ...navBtn, height: calendarSize.toolbarHeight }}
                   >
                     {([2, 5] as const).map((count) => (
@@ -938,40 +1057,34 @@ export function TodayView({ plannerScope = 'me', inboxCount = 0, onOpenInbox }: 
           })()}
           </div>
 
-          <div style={{ display: 'flex', gap: '0px' }}>
-            {visibleDates.map((date, i) => (
-              <DayCalendar
-                key={dateKeys[i]}
-                date={formatDateHeader(date, dateKeys[i] === todayKey)}
-                dateKey={dateKeys[i]}
-                events={eventsPerDay[i]}
-                maxAllDayCount={maxAllDayCount}
-                allDayHeight={allDayHeight}
-                allDayLayoutSyncKey={calendarAllDayLayoutSyncKey}
-                onAllDayHeightMeasured={handleAllDayHeightMeasured}
-                startHour={wakeUpHour}
-                endHour={bedTimeHour}
-                compact
-                whiteCard={!isMobile}
-                stickyHeaderTop={stickyTopPx}
-                showLabels={i === 0}
-                isToday={dateKeys[i] === todayKey}
-                registerDayGrid={registerDayGrid}
-                onPlacedTaskInList={focusPlacedTaskInList}
-                computeTimedDragPlacement={computeTimedDragPlacement}
-                computeTimedDragPlacementIfInside={computeTimedDragPlacementIfInside}
-                computeAllDayDragDateKey={computeAllDayDragDateKey}
-                {...placementHandlers}
-                quickAddSlot={quickAddSlot}
-                onQuickAddSlotChange={setQuickAddSlot}
-                quickAddForFamily={plannerScope === 'family'}
-                onPlacedTaskDragPreviewChange={setPlacedTaskDragPreview}
-                calendarResizeActive={calendarResizeActive}
-                onResizeActiveChange={setCalendarResizeActive}
-                activePlacedDragTaskId={placedTaskDragPreview?.taskId ?? null}
-                sidebarDropDurationHoursRef={sidebarDropDurationHoursRef}
-              />
-            ))}
+          <div style={{ display: 'flex', gap: 0 }}>
+            {isMobile ? renderedDates.map(renderCalendar) : <>
+              <DayCalendarGutter startHour={wakeUpHour} endHour={bedTimeHour} stickyTopPx={stickyTopPx} />
+              <div ref={daysViewportRef} style={{
+                flex: 1, minWidth: 0, overflowX: activeSlide ? 'clip' : undefined,
+              }}>
+                <div ref={daysTrackRef} style={{ display: 'flex', width: '100%' }}>
+                  {renderedDates.map((date, i) => (
+                    <div key={renderedKeys[i]} inert={!dateKeys.includes(renderedKeys[i])} style={{
+                      position: 'relative', flexShrink: 0, minWidth: 0,
+                      width: activeSlide ? activeSlide.columnWidth : `${100 / visibleDayCount}%`,
+                      overflowX: activeSlide && isWeekend(date) ? 'clip' : undefined,
+                      pointerEvents: dateKeys.includes(renderedKeys[i]) ? undefined : 'none',
+                    }}>
+                      <div style={{ width: activeSlide?.columnWidth ?? '100%' }}>
+                        {renderCalendar(date, i)}
+                      </div>
+                      {date.getDay() === 1 && renderedKeys[i] !== dateKeys[0] && (
+                        <div aria-hidden="true" style={{
+                          position: 'absolute', top: 0, bottom: 0, left: 0, width: 3,
+                          background: colors.weekLine, pointerEvents: 'none', zIndex: 61,
+                        }} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>}
           </div>
 
           {!apiConfigured && (

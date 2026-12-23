@@ -6,6 +6,7 @@ export const colors = {
   lineSoft: '#ECE9E3',
   lineStrong: '#D3CFC6',
   controlBorder: '#8A8478',
+  weekLine: '#BFC3CC',
   ink: '#1A1D24',
   ink2: '#4A5060',
   ink3: '#676D7C',

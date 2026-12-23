@@ -1464,3 +1464,34 @@ const removeFromCalendarButtonStyle: React.CSSProperties = {
 };
 
 export { findFreeSlot } from './dayCalendarUtils';
+
+export function DayCalendarGutter({ startHour, endHour, stickyTopPx }: {
+  startHour: number;
+  endHour: number;
+  stickyTopPx: number;
+}) {
+  const slots: number[] = [];
+  for (let h = startHour; h < endHour; h += 0.5) slots.push(h);
+  return (
+    <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', width: 40, flexShrink: 0 }}>
+      <div style={{
+        flex: 1, position: 'sticky', top: stickyTopPx, zIndex: 60,
+        background: colors.surface, borderBottom: `1px solid ${colors.lineSoft}`,
+      }} />
+      <div style={{ height: slots.length * SLOT_HEIGHT, flexShrink: 0 }}>
+        {slots.map(time => (
+          <div key={time} style={{ height: SLOT_HEIGHT, position: 'relative' }}>
+            {time % 1 === 0 && (
+              <span style={{
+                position: 'absolute', right: 6, top: -7, fontSize: typeSize.calendarMeta,
+                lineHeight: '14px', color: colors.ink3, whiteSpace: 'nowrap',
+              }}>
+                {formatTimeLabel(time).replace(':00', '')}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
