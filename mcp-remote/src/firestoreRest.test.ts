@@ -119,6 +119,27 @@ describe('Firestore REST planning store', () => {
     await expect(store.savePlanningDay(day, record, updateTime)).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it.each([null, { date: day, startHour: 9, duration: 0.5 }])('commits only task placement and server timestamp (%j)', async placement => {
+    const { store, firestore } = fixture();
+    firestore.mockReturnValue(Response.json({}));
+    await store.updateTaskPlacement('task', placement, updateTime);
+    expect(firestore.mock.calls[0][0]).toBe(`https://firestore.googleapis.com/v1/${documents}:commit`);
+    expect(JSON.parse(String(firestore.mock.calls[0][1]?.body))).toEqual({
+      writes: [{
+        update: { name: `${documents}/tasks/task`, fields: {
+          placement: placement === null ? { nullValue: null } : { mapValue: { fields: {
+            date: { stringValue: day }, startHour: { doubleValue: 9 }, duration: { doubleValue: 0.5 },
+          } } },
+        } },
+        updateMask: { fieldPaths: ['placement'] },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        currentDocument: { updateTime },
+      }],
+    });
+    firestore.mockReturnValue(Response.json({ error: { status: 'FAILED_PRECONDITION' } }, { status: 400 }));
+    await expect(store.updateTaskPlacement('task', placement, updateTime)).rejects.toBeInstanceOf(ConflictError);
+  });
+
   it('preserves other commit errors', async () => {
     const { store, firestore } = fixture();
     firestore.mockReturnValue(Response.json({ error: { status: 'INVALID_ARGUMENT' } }, { status: 400 }));

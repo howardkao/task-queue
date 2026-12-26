@@ -23,6 +23,7 @@ export {
   assertDayKey,
   planningDayId,
   normalizeDayPlan,
+  activityMatchesPlacedTask,
   normalizeDayRetro,
   emptyDailyPlanningRecord,
   applyDailyPlanningChange,
