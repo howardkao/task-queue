@@ -4,6 +4,7 @@ import {
   activityMatchesPlacedTask,
   normalizeDayPlan,
   assertDayKey,
+  dayKeyToDeadline,
   deadlineDayKey,
   decodePlacementOnDay,
   emptyDailyPlanningRecord,
@@ -15,10 +16,10 @@ import {
 } from '@task-queue/shared';
 import { z } from 'zod';
 import { nextDay, planningDates } from './planningDates.js';
-import { ConflictError, type PlanningStore, type TaskLike } from './store.js';
+import { ConflictError, type PlanningStore, type TaskCreator, type TaskLike } from './store.js';
 
 export { ConflictError } from './store.js';
-export type { CalendarEvent, DayNote, PlanningStore, TaskLike } from './store.js';
+export type { CalendarEvent, DayNote, PlanningStore, TaskCreator, TaskLike } from './store.js';
 
 const calendarNote = 'Calendar events are a cached mirror refreshed when Task Queue syncs; verify unusual or recent changes in the calendar.';
 const conflictMessage = 'This day changed elsewhere. Read it again before saving.';
@@ -26,6 +27,7 @@ const conflictMessage = 'This day changed elsewhere. Read it again before saving
 const moveConflictMessage = 'This task moved elsewhere. Read it again before moving it.';
 const moveGuidance = 'When an approved plan changes a placed task’s time, link the activity with taskId and show the exact move_task calls in the same approval. Save the plan, then call move_task with the placement just read as expectedPlacement. If a move fails after saving the plan, report the remaining drift and ask for approval again.';
 const clockSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const durationSchema = z.number().int().min(5).max(720).optional();
 const taskIdSchema = z.string().min(1).max(100).refine(id => !id.includes('/') && id !== '.' && id !== '..');
 const placementSchema = z.object({
   date: z.string(),
@@ -36,6 +38,17 @@ const placementSchema = z.object({
 
 function formatStart(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+}
+
+function taskPlacement(day?: string, start?: string, duration?: number): RoutinePlacement {
+  if (!day) throw new Error('A date is required for an unplaced task');
+  assertDayKey(day);
+  if (!start) throw new Error('A start time is required');
+  const [hours, minutes] = start.split(':').map(Number);
+  const startMinute = hours * 60 + minutes;
+  if (duration === undefined || duration < 5 || duration > 720) throw new Error('Duration must be 5 to 720 minutes');
+  if (startMinute + duration > 1440) throw new Error('Task cannot extend past midnight');
+  return { date: day, startHour: startMinute / 60, duration: duration / 60 };
 }
 
 function placementSnapshot(placement: TaskLike['placement']): z.infer<typeof placementSchema> | null {
@@ -70,6 +83,39 @@ function planTaskDrift(plan: DayPlan | null, tasks: TaskLike[], date: string) {
       ...(activityPlacement === null ? { note: 'Ask the user whether to unplace the task or leave its placement.' } : {}),
     }];
   });
+}
+
+export function registerAddTaskTool(
+  server: McpServer,
+  store: TaskCreator,
+  { ownerUid }: { ownerUid: string },
+): void {
+  server.tool(
+    'add_task',
+    'Create a private task for the owner only after the user asks for or approves this exact task. Check that it does not already exist. If the call errors or times out, check again before retrying to avoid duplicates. If it belongs to a saved plan, link the returned taskId to the activity through save_day_plan.',
+    {
+      title: z.string().trim().min(1).max(500),
+      notes: z.string().max(10000).optional(),
+      vital: z.boolean().optional().describe('True = Vital, false = Other, omit for Inbox'),
+      deadline: z.string().optional().describe('Due day as YYYY-MM-DD'),
+      date: z.string().optional().describe('Placement date (YYYY-MM-DD), required with start'),
+      start: clockSchema.optional().describe('HH:MM, required with placement date'),
+      durationMinutes: durationSchema.describe('Placement duration in minutes, defaults to 30 when placed'),
+    },
+    async ({ title, notes = '', vital = null, deadline, date, start, durationMinutes }) => {
+      if (deadline !== undefined) assertDayKey(deadline);
+      const placement = date !== undefined || start !== undefined || durationMinutes !== undefined
+        ? taskPlacement(date, start, durationMinutes ?? 30) : null;
+      const { id } = await store.createTask({
+        ownerUid, title, notes, vital, placement,
+        deadline: deadline ? new Date(dayKeyToDeadline(deadline)) : null,
+      });
+      return { content: [{ type: 'text', text: JSON.stringify({
+        taskId: id, title, triage: vital === null ? 'Inbox' : vital ? 'Vital' : 'Other',
+        deadline: deadline ?? null, placement: placementSnapshot(placement),
+      }, null, 2) }] };
+    },
+  );
 }
 
 export function registerPlanningTools(
@@ -307,7 +353,7 @@ export function registerPlanningTools(
       taskId: taskIdSchema,
       date: z.string().optional().describe('YYYY-MM-DD; defaults to the current placement date'),
       start: clockSchema.optional(),
-      durationMinutes: z.number().int().min(5).max(720).optional(),
+      durationMinutes: durationSchema,
       unplace: z.boolean().optional(),
       expectedPlacement: placementSchema.nullable(),
     },
@@ -322,19 +368,9 @@ export function registerPlanningTools(
       }
       const before = placementSnapshot(task.placement);
       if (JSON.stringify(before) !== JSON.stringify(expectedPlacement)) throw new Error(moveConflictMessage);
-      let placement: RoutinePlacement | null = null;
-      if (!unplace) {
-        const day = date ?? before?.date;
-        if (!day) throw new Error('A date is required for an unplaced task');
-        assertDayKey(day);
-        if (!start) throw new Error('A start time is required');
-        const [hours, minutes] = start.split(':').map(Number);
-        const startMinute = hours * 60 + minutes;
-        const duration = durationMinutes ?? before?.durationMinutes;
-        if (duration === undefined || duration < 5 || duration > 720) throw new Error('Duration must be 5 to 720 minutes');
-        if (startMinute + duration > 1440) throw new Error('Task cannot extend past midnight');
-        placement = { date: day, startHour: startMinute / 60, duration: duration / 60 };
-      }
+      const placement = unplace ? null : taskPlacement(
+        date ?? before?.date, start, durationMinutes ?? before?.durationMinutes,
+      );
       try {
         await store.updateTaskPlacement(taskId, placement, token);
       } catch (error) {

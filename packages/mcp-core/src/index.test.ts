@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { emptyDailyPlanningRecord, type DailyPlanningRecord } from '@task-queue/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictError, registerPlanningTools, type PlanningStore, type TaskLike } from './index.js';
+import { ConflictError, registerAddTaskTool, registerPlanningTools, type PlanningStore, type TaskCreator, type TaskLike } from './index.js';
 
 const ownerUid = 'owner';
 const householdId = 'household';
@@ -79,6 +79,58 @@ describe('planning tools', () => {
       'get_planning_day', 'get_tomorrow_plan', 'move_task', 'save_day_plan', 'save_day_retro',
       'start_evening_review', 'start_reentry_review',
     ]);
+  });
+
+  describe('add_task', () => {
+    const createTask = vi.fn<TaskCreator['createTask']>();
+
+    beforeEach(() => {
+      createTask.mockReset().mockImplementation(async input => {
+        fixture.tasks.push(task('new', { title: input.title, placement: input.placement }));
+        return { id: 'new' };
+      });
+      registerAddTaskTool(server, { createTask }, { ownerUid });
+    });
+
+    it('trims the title and defaults to an unplaced Inbox task', async () => {
+      expect(await callJson('add_task', { title: '  Read  ' })).toEqual({
+        taskId: 'new', title: 'Read', triage: 'Inbox', deadline: null, placement: null,
+      });
+      expect(createTask).toHaveBeenCalledWith({
+        ownerUid, title: 'Read', notes: '', vital: null, deadline: null, placement: null,
+      });
+    });
+
+    it.each(['2026-03-08', '2026-07-01', '2026-12-01'])('stores a deadline as the app does, at UTC midnight (%s)', async deadline => {
+      const args = { title: 'Read', notes: 'Chapter 2', vital: true, deadline };
+      expect(await callJson('add_task', args)).toEqual({
+        taskId: 'new', title: 'Read', triage: 'Vital', deadline, placement: null,
+      });
+      expect(createTask).toHaveBeenCalledWith({ ...args, ownerUid, deadline: new Date(`${deadline}T00:00:00.000Z`), placement: null });
+    });
+
+    it('returns a placement usable by move_task', async () => {
+      const result = await callJson('add_task', { title: 'Read', vital: false, date, start: '23:30' });
+      expect(result.triage).toBe('Other');
+      expect(result.placement).toEqual({ date, start: '23:30', durationMinutes: 30, allDay: false });
+      expect(createTask).toHaveBeenCalledWith(expect.objectContaining({
+        vital: false, placement: { date, startHour: 23.5, duration: 0.5 },
+      }));
+      const moved = await callJson('move_task', { taskId: result.taskId, start: '10:00', expectedPlacement: result.placement });
+      expect(moved.before).toEqual(result.placement);
+    });
+
+    it.each([
+      { title: '  ' }, { title: 'x'.repeat(501) }, { notes: 'x'.repeat(10001) }, { vital: 'true' },
+      { deadline: '' }, { deadline: '2026-02-29' }, { date }, { start: '09:00' }, { durationMinutes: 30 },
+      { date, durationMinutes: 30 }, { date: '2026-02-29', start: '09:00' }, { date, start: '24:00' },
+      { date, start: '23:31' }, { date, start: '09:00', durationMinutes: 4 },
+      { date, start: '09:00', durationMinutes: 721 }, { date, start: '09:00', durationMinutes: 5.5 },
+    ])('rejects invalid arguments without creating a task (%j)', async args => {
+      const result = await client.callTool({ name: 'add_task', arguments: { title: 'Read', ...args } });
+      expect(result.isError).toBe(true);
+      expect(createTask).not.toHaveBeenCalled();
+    });
   });
 
   it('defaults the evening review to the configured local day and keeps private notes separate', async () => {

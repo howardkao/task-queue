@@ -10,7 +10,7 @@ import OAuthProvider, {
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { timingSafeEqual } from 'node:crypto';
-import { registerPlanningTools } from '../../packages/mcp-core/src/index';
+import { registerAddTaskTool, registerPlanningTools } from '../../packages/mcp-core/src/index';
 import { verifyFirebaseIdToken } from '../../packages/shared/src/firebaseIdToken';
 import { version } from '../package.json';
 import { createFirestorePlanningStore } from './firestoreRest';
@@ -80,7 +80,7 @@ function consentPage(env: Env, details: ConsentDescription, handle: string, head
   const redirectHost = escapeHtml(details.redirectHost);
   return html(`<h1>Allow ${clientName} to connect to Task Queue?</h1>
 <p>Access will be sent to <strong>${redirectHost}</strong>.</p>
-<p><strong>Planning access</strong> lets ${clientName} read Task Queue planning data, including private day notes, and save retros and plans you approve.</p>
+<p><strong>Planning access</strong> lets ${clientName} read Task Queue planning data, including private day notes. With your approval, it can save retros and plans, add tasks, and move tasks.</p>
 <form id="sign-in-form">
   <p>Sign in with your Task Queue account to allow access.</p>
   <label>Email <input id="email" type="email" autocomplete="username" required></label>
@@ -255,7 +255,9 @@ async function handleMcp(request: Request, env: Env, ctx: ExecutionContext): Pro
     ownerUid: env.OWNER_UID,
     serviceAccount: env.GCP_SERVICE_ACCOUNT,
   });
-  registerPlanningTools(server, store, { ownerUid: env.OWNER_UID, timeZone: env.TIME_ZONE });
+  const options = { ownerUid: env.OWNER_UID, timeZone: env.TIME_ZONE };
+  registerPlanningTools(server, store, options);
+  registerAddTaskTool(server, store, options);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

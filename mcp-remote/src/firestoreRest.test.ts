@@ -119,6 +119,62 @@ describe('Firestore REST planning store', () => {
     await expect(store.savePlanningDay(day, record, updateTime)).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it.each([null, true, false])('creates a private task in one guarded commit (vital: %s)', async vital => {
+    const { store, firestore } = fixture();
+    const placed = vital === true;
+    const deadline = placed ? new Date('2026-07-01T00:00:00.000Z') : null;
+    const placement = placed ? { date: day, startHour: 9, duration: 1 } : null;
+    const notes = placed ? 'Chapter 2' : '';
+    const existing = [
+      { classification: 'rock', sortOrder: -9000 },
+      { classification: 'unclassified', sortOrder: 200, sortOrderByAssignee: { owner: 800 }, sortOrderFamily: 300 },
+      { sortOrder: 500, sortOrderFamily: 900 },
+    ];
+    firestore
+      .mockReturnValueOnce(Response.json({ fields: { householdId: { stringValue: 'household' } } }))
+      .mockReturnValueOnce(Response.json(placed ? existing.map(task => ({
+        document: { fields: Object.fromEntries(Object.entries(task).map(([key, value]) => [key, encodeValue(value)])) },
+      })) : []))
+      .mockReturnValueOnce(Response.json({}));
+    const { id } = await store.createTask({ ownerUid: 'owner', title: 'Read', notes, vital, deadline, placement });
+    expect(id).toMatch(/^[A-Za-z0-9]{20}$/);
+    expect(firestore).toHaveBeenCalledTimes(3);
+    const [url, init] = firestore.mock.calls[2];
+    expect(url).toBe(`https://firestore.googleapis.com/v1/${documents}:commit`);
+    expect(init?.method).toBe('POST');
+    const order = { integerValue: placed ? '-500' : '1000' };
+    const owner = { stringValue: 'owner' };
+    const people = { arrayValue: { values: [owner] } };
+    const empty = { nullValue: null };
+    expect(JSON.parse(String(init?.body))).toStrictEqual({
+      writes: [{
+        update: { name: `${documents}/tasks/${id}`, fields: {
+          title: { stringValue: 'Read' }, notes: { stringValue: notes },
+          classification: { stringValue: 'unclassified' }, status: { stringValue: 'active' },
+          priority: { stringValue: placed ? 'high' : 'low' }, projectId: empty,
+          vital: vital === null ? empty : { booleanValue: vital },
+          size: empty, investmentId: empty, initiativeId: empty,
+          deadline: placed ? { timestampValue: '2026-07-01T00:00:00.000Z' } : empty,
+          recurrence: empty, lastOccurrenceCompletedAt: empty, usualTime: empty,
+          ...(placed ? { placement: { mapValue: { fields: {
+            date: { stringValue: day }, startHour: { doubleValue: 9 }, duration: { doubleValue: 1 },
+          } } } } : {}),
+          creatorUid: owner, ownerUid: owner, householdId: { stringValue: 'household' },
+          responsibleUids: people, assigneeUids: people,
+          privatePlacementByUser: { mapValue: { fields: {} } },
+          excludeFromFamily: { booleanValue: false }, familyPinned: { booleanValue: false },
+          sortOrder: order, sortOrderFamily: { integerValue: placed ? '-700' : '1000' },
+          sortOrderByAssignee: { mapValue: { fields: { owner: order } } },
+        } },
+        currentDocument: { exists: false },
+        updateTransforms: [
+          { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      }],
+    });
+  });
+
   it.each([null, { date: day, startHour: 9, duration: 0.5 }])('commits only task placement and server timestamp (%j)', async placement => {
     const { store, firestore } = fixture();
     firestore.mockReturnValue(Response.json({}));

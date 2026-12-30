@@ -237,6 +237,8 @@ describe('remote planning OAuth', () => {
     expect(await tools.json()).toMatchObject({
       result: {
         tools: expect.arrayContaining([
+          expect.objectContaining({ name: 'add_task' }),
+          expect.objectContaining({ name: 'move_task' }),
           expect.objectContaining({ name: 'save_day_plan', inputSchema: expect.objectContaining({ type: 'object' }) }),
         ]),
       },

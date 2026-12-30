@@ -34,6 +34,17 @@ export class ConflictError extends Error {
   override name = 'ConflictError';
 }
 
+export interface TaskCreator {
+  createTask(input: {
+    ownerUid: string;
+    title: string;
+    notes: string;
+    vital: boolean | null;
+    deadline: Date | null;
+    placement: RoutinePlacement | null;
+  }): Promise<{ id: string }>;
+}
+
 export interface PlanningStore {
   getOwnerHouseholdId(): Promise<string>;
   getPlanningDay(date: string): Promise<{ record: DailyPlanningRecord | null; token: unknown }>;

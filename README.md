@@ -10,6 +10,8 @@ This repository has been sanitized for public use. It does not include live Fire
 
 ## Daily planning pilot
 
+Both MCP servers expose `add_task` and `move_task`. The remote `add_task` creates a private task for the owner in Inbox by default. Set `vital` to true for Vital or false for Other. To place it, supply `date` and `start` with an optional `durationMinutes` (default 30). Use the returned `placement` as `expectedPlacement` for a later approved move.
+
 The **Planning** tab keeps a dated, editable summary of a day and the next-day plan. Planned activities can be left unplaced or given a start time and duration. Each save adds a revision to that day's record. The tab shows existing calendar events and task placements as context; it does not edit external calendars or migrate the existing tasks.
 
 The local MCP server exposes `start_reentry_review` for returning after a gap and `start_evening_review` for the ordinary nightly ritual, plus `get_planning_day`, `save_day_retro`, and `save_day_plan`. Re-entry starts with the user's account of what is current; old tasks are treated as unverified archive material, with no backlog-grooming or missed-retro requirement. Both save tools require the version returned by a read tool, preventing a stale client from overwriting newer edits. The calendar context comes from the app's cached calendar mirror and may lag a recent event change. Review tools default to the MCP host's local date; pass `reviewDate` when the host is in another time zone.

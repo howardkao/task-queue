@@ -1,9 +1,10 @@
-import { ConflictError, type PlanningStore, type TaskLike } from '../../packages/mcp-core/src/index';
+import { ConflictError, type PlanningStore, type TaskCreator, type TaskLike } from '../../packages/mcp-core/src/index';
 import {
   decodeTaskTriage,
   normalizeUsualTime,
   planningDayId,
   type DailyPlanningRecord,
+  type RoutinePlacement,
 } from '@task-queue/shared';
 
 type FirestoreValue =
@@ -70,6 +71,44 @@ function encodeFields(data: object): Fields {
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encodeValue(value)]));
 }
 
+function encodePlacement(placement: RoutinePlacement): FirestoreValue {
+  return { mapValue: { fields: {
+    date: { stringValue: placement.date },
+    startHour: { doubleValue: placement.startHour },
+    duration: { doubleValue: placement.duration },
+  } } };
+}
+
+function taskId(): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let id = '';
+  while (id.length < 20) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(20))) {
+      // Only use complete sets of the alphabet to avoid modulo bias.
+      if (byte < 248) id += alphabet[byte % alphabet.length];
+      if (id.length === 20) break;
+    }
+  }
+  return id;
+}
+
+function topTaskOrders(docs: FirestoreDocument[], uid: string) {
+  let personal = Infinity;
+  let family = Infinity;
+  for (const doc of docs) {
+    const task = decodeFields(doc.fields);
+    if (task.classification && task.classification !== 'unclassified') continue;
+    const base = typeof task.sortOrder === 'number' ? task.sortOrder : 0;
+    const assigned = (task.sortOrderByAssignee as Record<string, number> | undefined)?.[uid];
+    personal = Math.min(personal, typeof assigned === 'number' ? assigned : base);
+    family = Math.min(family, typeof task.sortOrderFamily === 'number' ? task.sortOrderFamily : base);
+  }
+  return {
+    sortOrder: personal === Infinity ? 1000 : personal - 1000,
+    sortOrderFamily: family === Infinity ? 1000 : family - 1000,
+  };
+}
+
 const googleTokenUrl = 'https://oauth2.googleapis.com/token';
 const datastoreScope = 'https://www.googleapis.com/auth/datastore';
 const signingAlgorithm = 'RSASSA-PKCS1-v1_5';
@@ -132,7 +171,7 @@ interface StoreOptions {
 
 export function createFirestorePlanningStore({
   projectId, ownerUid, serviceAccount, fetcher = fetch,
-}: StoreOptions): PlanningStore {
+}: StoreOptions): PlanningStore & TaskCreator {
   const documents = `projects/${encodeURIComponent(projectId)}/databases/(default)/documents`;
   const base = `https://firestore.googleapis.com/v1/${documents}`;
   // Coalesce token exchanges within this MCP request only.
@@ -178,6 +217,13 @@ export function createFirestorePlanningStore({
 
   const planningDayPath = (date: string) => `/planningDays/${encodeURIComponent(planningDayId(ownerUid, date))}`;
 
+  function activeTasks(householdId: string) {
+    return query('', 'tasks', [
+      filter('householdId', 'EQUAL', householdId),
+      filter('status', 'EQUAL', 'active'),
+    ]);
+  }
+
   return {
     getOwnerHouseholdId,
 
@@ -219,6 +265,37 @@ export function createFirestorePlanningStore({
       throw new Error(`Firestore commit failed (${response.status})`);
     },
 
+    async createTask(input) {
+      if (input.ownerUid !== ownerUid) throw new Error('Task owner does not match the configured owner');
+      const { title, notes, vital, deadline, placement } = input;
+      const householdId = await getOwnerHouseholdId();
+      const orders = topTaskOrders(await activeTasks(householdId), ownerUid);
+      const fields = encodeFields({
+        title, notes, classification: 'unclassified', status: 'active',
+        priority: vital ? 'high' : 'low', projectId: null,
+        vital, size: null, investmentId: null, initiativeId: null,
+        deadline, recurrence: null, lastOccurrenceCompletedAt: null, usualTime: null,
+        creatorUid: ownerUid, ownerUid, householdId,
+        responsibleUids: [ownerUid], assigneeUids: [ownerUid],
+        privatePlacementByUser: {}, excludeFromFamily: false, familyPinned: false,
+        ...orders, sortOrderByAssignee: { [ownerUid]: orders.sortOrder },
+      });
+      if (placement) fields.placement = encodePlacement(placement);
+      const id = taskId();
+      const response = await request(':commit', {
+        writes: [{
+          update: { name: `${documents}/tasks/${id}`, fields },
+          currentDocument: { exists: false },
+          updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        }],
+      });
+      if (!response.ok) throw new Error(`Firestore commit failed (${response.status})`);
+      return { id };
+    },
+
     async getTask(id) {
       const doc = await read(`/tasks/${encodeURIComponent(id)}`);
       if (!doc) return { task: null, token: null };
@@ -232,11 +309,7 @@ export function createFirestorePlanningStore({
         writes: [{
           update: {
             name: `${documents}/tasks/${encodeURIComponent(id)}`,
-            fields: { placement: placement === null ? { nullValue: null } : { mapValue: { fields: {
-              date: { stringValue: placement.date },
-              startHour: { doubleValue: placement.startHour },
-              duration: { doubleValue: placement.duration },
-            } } } },
+            fields: { placement: placement === null ? { nullValue: null } : encodePlacement(placement) },
           },
           updateMask: { fieldPaths: ['placement'] },
           updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
@@ -255,10 +328,7 @@ export function createFirestorePlanningStore({
     },
 
     async listActiveHouseholdTasks() {
-      const docs = await query('', 'tasks', [
-        filter('householdId', 'EQUAL', await getOwnerHouseholdId()),
-        filter('status', 'EQUAL', 'active'),
-      ]);
+      const docs = await activeTasks(await getOwnerHouseholdId());
       return docs.map((doc) => {
         const data = decodeFields(doc.fields);
         const task = data as unknown as TaskLike;
